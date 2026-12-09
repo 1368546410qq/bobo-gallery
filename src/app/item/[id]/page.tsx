@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { getItemDetail, listComments, mediaUrl } from "@/lib/query";
+import { getItemDetail, listComments, listOwnedCollections, mediaUrl } from "@/lib/query";
 import { getVisitor } from "@/lib/visitor";
 import { BarSep, TopBar } from "@/components/site/TopBar";
+import { AddToCollection } from "@/components/collection/AddToCollection";
 import { CommentThread } from "@/components/item/CommentThread";
 import { LikeButton } from "@/components/item/LikeButton";
 import { NameHint } from "@/components/item/NameHint";
@@ -52,6 +53,10 @@ export default async function ItemPage({ params }: PageProps) {
 
   const session = await getSession();
   const visitorName = visitor?.name ?? null;
+  // Only the visitor's own collections are ever offered here.
+  const ownCollections = visitor
+    ? listOwnedCollections(visitor.id).map((row) => ({ id: row.id, title: row.title, itemCount: row.itemCount }))
+    : [];
   const isAdmin = session !== null;
 
   // Times are rendered here, once, so server HTML and hydration cannot disagree.
@@ -172,6 +177,8 @@ export default async function ItemPage({ params }: PageProps) {
             ) : null}
 
             <TagEditor itemId={item.id} tags={item.tagList} visitorName={visitorName} isAdmin={isAdmin} />
+
+            <AddToCollection itemId={item.id} collections={ownCollections} visitorName={visitorName} />
 
             <div className="mt-6 flex flex-wrap items-center gap-2 font-mono-label text-[10px]">
               <a href={`/download/${item.id}`} className="border border-hair px-3 py-1.5 text-bone hover:border-bone-dim">

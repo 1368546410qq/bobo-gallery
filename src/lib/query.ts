@@ -456,6 +456,82 @@ export function listRecentComments(limit = 200): AdminCommentRow[] {
     .all();
 }
 
+export type OwnedCollection = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  isPublished: boolean;
+  pendingReview: boolean;
+  rejectedReason: string | null;
+  createdAt: number;
+  itemCount: number;
+};
+
+/** Everything this visitor created, whatever its review state. */
+export function listOwnedCollections(visitorId: string): OwnedCollection[] {
+  const db = getDb();
+  return db
+    .select()
+    .from(collections)
+    .where(eq(collections.ownerVisitorId, visitorId))
+    .orderBy(desc(collections.createdAt))
+    .all()
+    .map((row) => {
+      const itemCount = db
+        .select({ itemId: collectionItems.itemId })
+        .from(collectionItems)
+        .where(eq(collectionItems.collectionId, row.id))
+        .all().length;
+      return {
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        description: row.description,
+        isPublished: row.isPublished,
+        pendingReview: row.pendingReview,
+        rejectedReason: row.rejectedReason,
+        createdAt: row.createdAt,
+        itemCount,
+      };
+    });
+}
+
+export type CollectionReviewRow = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  createdAt: number;
+  ownerName: string;
+  itemCount: number;
+};
+
+/** Admin queue: visitor submissions still waiting for a decision. */
+export function listCollectionsAwaitingReview(): CollectionReviewRow[] {
+  const db = getDb();
+  return db
+    .select({
+      id: collections.id,
+      slug: collections.slug,
+      title: collections.title,
+      description: collections.description,
+      createdAt: collections.createdAt,
+      ownerName: visitors.name,
+      itemCount: sql<number>`(select count(*) from ${collectionItems} where ${collectionItems.collectionId} = ${collections.id})`,
+    })
+    .from(collections)
+    .innerJoin(visitors, eq(visitors.id, collections.ownerVisitorId))
+    .where(eq(collections.pendingReview, true))
+    .orderBy(collections.createdAt)
+    .all()
+    .map((row) => ({ ...row, itemCount: Number(row.itemCount) }));
+}
+
+export function countCollectionsAwaitingReview(): number {
+  return getDb().select().from(collections).where(eq(collections.pendingReview, true)).all().length;
+}
+
 export function listPublishedCollections() {
   return getDb()
     .select()

@@ -88,7 +88,13 @@ export const collections = sqliteTable("collections", {
   description: text("description"),
   coverItemId: text("cover_item_id"),
   sortIndex: integer("sort_index").notNull().default(0),
+  /** The one public gate: only published collections are reachable and listed. */
   isPublished: integer("is_published", { mode: "boolean" }).notNull().default(false),
+  /** Null means the admin made it; otherwise a visitor owns the curation. */
+  ownerVisitorId: text("owner_visitor_id").references(() => visitors.id, { onDelete: "set null" }),
+  /** True while a visitor submission waits on an admin decision. */
+  pendingReview: integer("pending_review", { mode: "boolean" }).notNull().default(false),
+  rejectedReason: text("rejected_reason"),
   createdAt: integer("created_at").notNull(),
 });
 

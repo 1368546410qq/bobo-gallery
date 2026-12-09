@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { requestRenameAction, type ActionState } from "@/lib/social-actions";
 
@@ -33,6 +34,9 @@ export function NameChip({ name, pendingName }: NameChipProps) {
         <span className={QUIET + " text-bone-dim"} title="点赞、评论和标签都记在这个名字下">
           {name}
         </span>
+        <Link href="/me/collections" className={QUIET + " " + LINK} title="建合集、把藏品收进合集">
+          我的合集
+        </Link>
         <span className={QUIET + " text-vermilion"} title="管理员通过后生效">
           待审改名 → {pendingName}
         </span>
@@ -46,6 +50,9 @@ export function NameChip({ name, pendingName }: NameChipProps) {
         <span className={QUIET + " text-bone-dim"} title="点赞、评论和标签都记在这个名字下">
           {name}
         </span>
+        <Link href="/me/collections" className={QUIET + " " + LINK} title="建合集、把藏品收进合集">
+          我的合集
+        </Link>
         <button type="button" onClick={() => setEditing(true)} className={QUIET + " " + LINK}>
           改名
         </button>

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getDb } from "../../../../lib/db/client";
 import { assets, collectionItems, collections, items } from "../../../../lib/db/schema";
+import { countCollectionsAwaitingReview, listCollectionsAwaitingReview } from "../../../../lib/query";
 import { adminMediaUrl } from "../../_lib/format";
 import { requireAdminPage } from "../../_lib/session";
 import { CollectionManager, type CollectionView, type ItemBrief } from "./collection-manager";
+import { ReviewQueue } from "./review-queue";
 
 export const metadata: Metadata = { title: "合集策展" };
 
@@ -46,6 +48,9 @@ export default async function AdminCollectionsPage({ searchParams }: PageProps) 
   const params = await searchParams;
   const notice = params.notice ?? null;
   const noticeIsError = params.tone === "error";
+
+  const awaitingReview = listCollectionsAwaitingReview();
+  const awaitingCount = countCollectionsAwaitingReview();
 
   const db = getDb();
   const collectionRows = db
@@ -123,6 +128,8 @@ export default async function AdminCollectionsPage({ searchParams }: PageProps) 
           {notice}
         </p>
       ) : null}
+
+      <ReviewQueue rows={awaitingReview} count={awaitingCount} />
 
       <CollectionManager collections={views} approved={approved} />
     </section>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { logoutAction } from "../../../lib/admin-actions";
-import { countPendingNameRequests } from "../../../lib/query";
+import { countCollectionsAwaitingReview, countPendingNameRequests } from "../../../lib/query";
 import { countPendingItems } from "../_lib/admin-data";
 import { requireAdminPage } from "../_lib/session";
 
@@ -22,6 +22,7 @@ export default async function AdminPanelLayout({
   const todos: Record<string, number> = {
     "/admin": countPendingItems(),
     "/admin/names": countPendingNameRequests(),
+    "/admin/collections": countCollectionsAwaitingReview(),
   };
 
   return (
