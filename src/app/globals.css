@@ -277,6 +277,25 @@ body {
   color: var(--color-bone);
 }
 
+/* A signed-in admin still sees the public wall, but the rail tells them who they are. */
+.bar-admin-on {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono-label);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--color-vermilion);
+}
+
+.bar-admin-on::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: var(--color-vermilion);
+}
+
 .no-bar::-webkit-scrollbar {
   display: none;
 }

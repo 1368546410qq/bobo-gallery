@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getSession } from "@/lib/auth";
 import { countPublicItems, listPublicTags, listPublishedCollections, listWall } from "@/lib/query";
 import { BarSep, TopBar } from "@/components/site/TopBar";
 import { EmptyState } from "@/components/site/EmptyState";
@@ -21,6 +22,8 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const tags = listPublicTags();
   const collections = listPublishedCollections();
   const total = countPublicItems();
+  // The public wall is identical for everyone; a signed-in admin only gets a marker.
+  const session = await getSession();
   const activeTag = tag ? (tags.find((entry) => entry.slug === tag) ?? null) : null;
 
   return (
@@ -33,8 +36,12 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         <Link href="/upload" className="bar-cta" title="把你的图交上来，管理员审核后上墙">
           投稿
         </Link>
-        <Link href="/admin" className="bar-quiet" title="管理员入口：审核、整理、删除">
-          管理
+        <Link
+          href="/admin"
+          className={session ? "bar-admin-on" : "bar-quiet"}
+          title={session ? `已登录：${session.username}，进入后台审核` : "管理员入口：审核、整理、删除"}
+        >
+          {session ? `管理 · ${session.username}` : "管理"}
         </Link>
         <BarSep />
         <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
