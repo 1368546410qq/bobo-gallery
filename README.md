@@ -64,6 +64,14 @@ netsh advfirewall firewall add rule name="BoboGallery" dir=in action=allow proto
 
 ### R3 公网
 
+**3a-0 · 最省事的临时地址（免费、不需要域名、不开端口）**
+
+双击 `deploy\tunnel.bat`，窗口里会打印一个 `https://xxxx.trycloudflare.com` 地址，直接发人即可。
+
+- 首次运行会自动下载 `cloudflared.exe` 到 `tools/`（已 gitignore）。
+- 地址每次重启都会变；关掉窗口外网就断。
+- 国内访问 trycloudflare.com 有时不稳，稳不了就换下面的命名隧道或国内内网穿透。
+
 **3a · Cloudflare Tunnel（推荐先走，不用公网 IP、不用开端口、自动 HTTPS）**
 
 ```bash
