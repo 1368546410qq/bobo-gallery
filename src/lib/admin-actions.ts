@@ -259,38 +259,40 @@ export async function restoreItemAction(formData: FormData): Promise<void> {
   revalidateAdmin();
 }
 
-/** Bulk rename: sets the display title to prefix-NNN for every selected item, in order. */
-export async function bulkRenameAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+/**
+ * Saves edited display titles in one shot. Empty means "fall back to the file name".
+ * Only rows whose title actually changed are written and audited.
+ */
+export async function saveItemTitlesAction(
+  entries: { id: string; title: string }[],
+): Promise<ActionState> {
   const session = await requireAdmin();
-  const ids = readIds(formData);
-  if (ids.length === 0) return { ok: false, message: "先勾选要改名的条目" };
-  const prefix = String(formData.get("prefix") ?? "").trim().slice(0, 40) || "作品";
-  const rawStart = Number(formData.get("start") ?? "");
-  const start = Number.isFinite(rawStart) && rawStart > 0 ? Math.trunc(rawStart) : 1;
   const db = getDb();
   const now = Date.now();
-  let touched = 0;
+  let changed = 0;
   db.transaction((tx) => {
-    ids.forEach((id, offset) => {
-      const row = tx.select().from(items).where(eq(items.id, id)).get();
-      if (!row) return;
-      const title = `${prefix}-${String(start + offset).padStart(3, "0")}`;
-      tx.update(items).set({ title }).where(eq(items.id, id)).run();
+    for (const entry of entries.slice(0, 400)) {
+      const next =
+        entry.title.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || null;
+      const row = tx.select().from(items).where(eq(items.id, entry.id)).get();
+      if (!row) continue;
+      if ((row.title ?? null) === next) continue;
+      tx.update(items).set({ title: next }).where(eq(items.id, entry.id)).run();
       tx.insert(auditLog)
         .values({
           id: newAuditId(),
           action: "rename",
           actorKind: "admin",
-          itemId: id,
-          detail: JSON.stringify({ by: session.username, from: row.title, to: title }),
+          itemId: entry.id,
+          detail: JSON.stringify({ by: session.username, from: row.title, to: next }),
           createdAt: now,
         })
         .run();
-      touched += 1;
-    });
+      changed += 1;
+    }
   });
-  revalidateAdmin();
-  return { ok: true, message: `已改名 ${touched} 条` };
+  if (changed > 0) revalidateAdmin();
+  return { ok: true, message: changed === 0 ? "没有改动" : `已保存 ${changed} 处` };
 }
 
 /** Soft delete in the row, hard delete on disk, one audit line per item. */

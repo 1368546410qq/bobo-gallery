@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
-import { bulkRenameAction, deleteItemAction, hideItemAction, restoreItemAction } from "../../../../lib/admin-actions";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { deleteItemAction, hideItemAction, restoreItemAction, saveItemTitlesAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
 import { setCoverAction } from "../../../../lib/social-actions";
 import { KIND_LABEL, STATUS_LABEL, adminMediaUrl, formatBytes, formatTime } from "../../_lib/format";
@@ -27,17 +28,56 @@ const actionClass = "border border-hair px-2 py-1 text-xs text-bone-dim hover:te
 
 type CoverResult = { itemId: string; ok: boolean; message: string };
 
-type RenameState = { ok: boolean; message: string } | null;
+type SaveState = { ok: boolean; message: string } | null;
+
+/** Rows whose draft title differs from what the server sent. */
+function changedEntries(rows: AdminItemView[], drafts: Record<string, string>) {
+  return rows
+    .filter((row) => (drafts[row.id] ?? "") !== (row.title ?? ""))
+    .map((row) => ({ id: row.id, title: (drafts[row.id] ?? "").trim() }));
+}
 
 export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: string | null }) {
   const [selected, setSelected] = useState<string[]>([]);
-  const [renameState, renameAction, renaming] = useActionState<RenameState, FormData>(bulkRenameAction, null);
+  const [drafts, setDrafts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(rows.map((row) => [row.id, row.title ?? ""])),
+  );
+  const router = useRouter();
+  const [saveState, setSaveState] = useState<SaveState>(null);
+  const [saving, setSaving] = useState(false);
 
   function toggle(id: string) {
     setSelected((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));
   }
 
   const allSelected = rows.length > 0 && selected.length === rows.length;
+  const pending = changedEntries(rows, drafts);
+  const [prefix, setPrefix] = useState("");
+  const [start, setStart] = useState("1");
+
+  /** Numbering only fills the draft inputs; nothing is written until 保存. */
+  function applyNumbering() {
+    const targets = selected.length > 0 ? selected : rows.map((row) => row.id);
+    const label = prefix.trim() || "作品";
+    const from = Number(start) > 0 ? Math.trunc(Number(start)) : 1;
+    setDrafts((prev) => {
+      const next = { ...prev };
+      targets.forEach((id, offset) => {
+        next[id] = `${label}-${String(from + offset).padStart(3, "0")}`;
+      });
+      return next;
+    });
+  }
+
+  async function saveTitles() {
+    if (pending.length === 0) return;
+    setSaving(true);
+    const state = await saveItemTitlesAction(pending);
+    setSaveState(state);
+    setSaving(false);
+    // refresh() merges new server data without a navigation, so the scroll position survives.
+    if (state?.ok) router.refresh();
+  }
   /** The saved cover comes from the server on load; a pick here wins locally until reload. */
   const [cover, setCover] = useState<string | null>(coverId);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -61,23 +101,28 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
 
   return (
     <>
-      <form action={renameAction} className="mb-2 flex flex-wrap items-center gap-2 border border-hair px-3 py-2">
-        {selected.map((id) => <input key={id} type="hidden" name="itemId" value={id} />)}
-        <span className="font-mono-label text-[10px] text-bone-dim">已选 {selected.length} 件</span>
-        <input name="prefix" maxLength={40} placeholder="前缀（留空则用「作品」）" aria-label="命名前缀"
-          className="h-6 w-[150px] min-w-0 border-b border-hair bg-transparent px-0 text-xs text-bone placeholder:text-bone-dim/70 focus:border-bone-dim focus:outline-none" />
-        <input name="start" type="number" min={1} defaultValue={1} aria-label="起始序号"
-          className="h-6 w-[64px] border-b border-hair bg-transparent px-0 text-xs text-bone focus:border-bone-dim focus:outline-none" />
-        <button type="submit" disabled={renaming || selected.length === 0}
-          className="border border-hair px-2 py-1 text-xs text-bone-dim hover:text-bone disabled:opacity-40">
-          {renaming ? "改名中…" : "批量改名"}
+      <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 border border-hair bg-ink px-3 py-2">
+        <span className="font-mono-label text-[10px] text-bone">已改 {pending.length} 处</span>
+        <span className="font-mono-label text-[10px] text-bone-dim">· 已选 {selected.length} 件</span>
+        <button type="button" onClick={() => void saveTitles()} disabled={saving || pending.length === 0}
+          className="border border-bone-dim/60 px-2 py-1 text-xs text-bone hover:bg-bone hover:text-ink disabled:opacity-40">
+          {saving ? "保存中…" : `保存全部${pending.length > 0 ? `（${pending.length}）` : ""}`}
         </button>
-        <button type="button" onClick={() => setSelected([])} disabled={selected.length === 0}
-          className="px-1 text-xs text-bone-dim hover:text-bone disabled:opacity-40">清空</button>
-        {renameState ? (
-          <span className={`text-xs ${renameState.ok ? "text-bone-dim" : "text-vermilion"}`}>{renameState.message}</span>
+        <button type="button" onClick={() => setDrafts(Object.fromEntries(rows.map((row) => [row.id, row.title ?? ""])))}
+          disabled={pending.length === 0}
+          className="px-1 text-xs text-bone-dim hover:text-bone disabled:opacity-40">放弃修改</button>
+        <span aria-hidden className="mx-1 h-3 w-px bg-hair" />
+        <input value={prefix} onChange={(event) => setPrefix(event.target.value)} maxLength={40}
+          placeholder="前缀（留空=作品）" aria-label="编号前缀"
+          className="h-6 w-[130px] min-w-0 border-b border-hair bg-transparent px-0 text-xs text-bone placeholder:text-bone-dim/70 focus:border-bone-dim focus:outline-none" />
+        <input value={start} onChange={(event) => setStart(event.target.value)} type="number" min={1} aria-label="起始序号"
+          className="h-6 w-[58px] border-b border-hair bg-transparent px-0 text-xs text-bone focus:border-bone-dim focus:outline-none" />
+        <button type="button" onClick={applyNumbering}
+          className="border border-hair px-2 py-1 text-xs text-bone-dim hover:text-bone">一键编号</button>
+        {saveState ? (
+          <span className={`text-xs ${saveState.ok ? "text-bone-dim" : "text-vermilion"}`}>{saveState.message}</span>
         ) : null}
-      </form>
+      </div>
       <div className="overflow-x-auto border border-hair">
       <table className="w-full min-w-[900px] border-collapse text-sm">
         <thead>
@@ -120,15 +165,19 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
                 />
               </td>
               <td className="max-w-[240px] px-3 py-2">
-                <Link
-                  href={`/admin/items/${row.id}`}
-                  className="block truncate text-bone hover:underline"
-                  title={row.originalName}
-                >
-                  {row.title ?? row.originalName}
-                </Link>
+                <input
+                  value={drafts[row.id] ?? ""}
+                  onChange={(event) => setDrafts((prev) => ({ ...prev, [row.id]: event.target.value }))}
+                  placeholder={row.originalName}
+                  maxLength={80}
+                  aria-label={`标题 ${row.originalName}`}
+                  className="w-full min-w-0 border-b border-transparent bg-transparent px-0 py-0.5 text-sm text-bone placeholder:text-bone-dim/70 focus:border-bone-dim focus:outline-none"
+                />
                 <p className="font-mono-label text-[11px] text-bone-dim">
-                  {KIND_LABEL[row.kind]} · {row.id}
+                  {KIND_LABEL[row.kind]} · {row.id} ·
+                  <Link href={`/admin/items/${row.id}`} className="ml-1 hover:text-bone">
+                    标签编辑
+                  </Link>
                 </p>
                 {row.id === cover ? (
                   <p className="font-mono-label text-[11px] uppercase tracking-widest text-bone">
