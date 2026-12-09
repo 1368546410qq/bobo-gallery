@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { deleteItemAction, hideItemAction, restoreItemAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
 import { KIND_LABEL, STATUS_LABEL, adminMediaUrl, formatBytes, formatTime } from "../../_lib/format";
@@ -57,9 +58,13 @@ export function ItemsTable({ rows }: { rows: AdminItemView[] }) {
                 />
               </td>
               <td className="max-w-[240px] px-3 py-2">
-                <p className="truncate text-bone" title={row.originalName}>
+                <Link
+                  href={`/admin/items/${row.id}`}
+                  className="block truncate text-bone hover:underline"
+                  title={row.originalName}
+                >
                   {row.originalName}
-                </p>
+                </Link>
                 <p className="font-mono-label text-[11px] text-bone-dim">
                   {KIND_LABEL[row.kind]} · {row.id}
                 </p>

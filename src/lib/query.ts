@@ -83,42 +83,31 @@ function publicConditions(q: WallQuery): SQL {
   return and(...parts)!;
 }
 
-/** Newest-first cursor pagination over approved items only. */
-export function listWall(q: WallQuery = {}): WallPage {
-  const limit = Math.min(Math.max(q.limit ?? 48, 1), 96);
-  const db = getDb();
-  const rows = db
-    .select()
-    .from(items)
-    .where(publicConditions(q))
-    .orderBy(desc(items.createdAt), desc(items.id))
-    .limit(limit + 1)
-    .all();
+type ItemRow = typeof items.$inferSelect;
 
-  const hasMore = rows.length > limit;
-  const page = hasMore ? rows.slice(0, limit) : rows;
-  const assetRows =
-    page.length > 0
-      ? db
-          .select()
-          .from(assets)
-          .where(
-            inArray(
-              assets.itemId,
-              page.map((r) => r.id),
-            ),
-          )
-          .all()
-      : [];
-
+function loadAssetMap(rows: { id: string }[]): Map<string, Map<AssetRole, string>> {
   const byItem = new Map<string, Map<AssetRole, string>>();
+  if (rows.length === 0) return byItem;
+  const assetRows = getDb()
+    .select()
+    .from(assets)
+    .where(
+      inArray(
+        assets.itemId,
+        rows.map((r) => r.id),
+      ),
+    )
+    .all();
   for (const a of assetRows) {
     const entry = byItem.get(a.itemId) ?? new Map<AssetRole, string>();
     entry.set(a.role, a.key);
     byItem.set(a.itemId, entry);
   }
+  return byItem;
+}
 
-  const mapped: WallItem[] = page.map((r) => {
+function toWallItems(rows: ItemRow[], byItem: Map<string, Map<AssetRole, string>>): WallItem[] {
+  return rows.map((r) => {
     const roles = byItem.get(r.id);
     const thumbKey = roles?.get("thumb");
     const previewKey = roles?.get("preview");
@@ -139,6 +128,67 @@ export function listWall(q: WallQuery = {}): WallPage {
       loop: loopKey ? mediaUrl(r.storageKey, loopKey) : null,
     };
   });
+}
+
+const COLLECTION_WALL_CAP = 300;
+
+/**
+ * Curated order for a published collection: collectionItems.sortIndex, not the clock.
+ * Returns every member at once (collections are hand-curated sets, so there is no cursor).
+ */
+export function listCollectionWall(slug: string): WallPage {
+  const db = getDb();
+  const collection = db
+    .select()
+    .from(collections)
+    .where(and(eq(collections.slug, slug), eq(collections.isPublished, true)))
+    .get();
+  if (!collection) return { items: [], nextCursor: null };
+
+  const orderedIds = db
+    .select({ itemId: collectionItems.itemId })
+    .from(collectionItems)
+    .where(eq(collectionItems.collectionId, collection.id))
+    .orderBy(collectionItems.sortIndex)
+    .limit(COLLECTION_WALL_CAP)
+    .all()
+    .map((row) => row.itemId);
+  if (orderedIds.length === 0) return { items: [], nextCursor: null };
+
+  const found = db
+    .select()
+    .from(items)
+    .where(
+      and(
+        inArray(items.id, orderedIds),
+        eq(items.status, "approved"),
+        isNull(items.deletedAt),
+      ),
+    )
+    .all();
+  const byId = new Map(found.map((row) => [row.id, row]));
+  const orderedRows = orderedIds
+    .map((id) => byId.get(id))
+    .filter((row): row is ItemRow => row !== undefined);
+
+  return { items: toWallItems(orderedRows, loadAssetMap(orderedRows)), nextCursor: null };
+}
+
+/** Newest-first cursor pagination over approved items only. */
+export function listWall(q: WallQuery = {}): WallPage {
+  const limit = Math.min(Math.max(q.limit ?? 48, 1), 96);
+  const db = getDb();
+  const rows = db
+    .select()
+    .from(items)
+    .where(publicConditions(q))
+    .orderBy(desc(items.createdAt), desc(items.id))
+    .limit(limit + 1)
+    .all();
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const mapped = toWallItems(page, loadAssetMap(page));
 
   const last = page.at(-1);
   return {

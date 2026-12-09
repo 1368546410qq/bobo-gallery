@@ -6,6 +6,7 @@ import { requireAdminPage } from "../_lib/session";
 const NAV = [
   { href: "/admin", label: "待审队列" },
   { href: "/admin/items", label: "全部条目" },
+  { href: "/admin/collections", label: "合集" },
   { href: "/admin/audit", label: "审计日志" },
 ];
 

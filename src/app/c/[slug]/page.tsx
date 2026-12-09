@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { listPublishedCollections, listWall } from "@/lib/query";
+import { listCollectionWall, listPublishedCollections } from "@/lib/query";
 import { BarSep, TopBar } from "@/components/site/TopBar";
 import { EmptyState } from "@/components/site/EmptyState";
 import { Wall } from "@/components/wall/Wall";
@@ -25,7 +25,7 @@ export default async function CollectionPage({ params }: PageProps) {
   const collection = listPublishedCollections().find((entry) => entry.slug === slug);
   if (!collection) notFound();
 
-  const wall = listWall({ limit: 48, collectionSlug: slug });
+  const wall = listCollectionWall(slug);
 
   return (
     <div className="min-h-dvh">
