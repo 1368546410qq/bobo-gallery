@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+data/
+.turbo/
+coverage/
+test-results/
+playwright-report/
+*.log
+.env
+.env.local
+!.env.example
+next-env.d.ts

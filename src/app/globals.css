@@ -1,0 +1,253 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0b0a09;
+  --color-ink-2: #141210;
+  --color-bone: #f2ede4;
+  --color-bone-dim: #a9a29a;
+  --color-hair: #2a2723;
+  --color-vermilion: #c8452f;
+  --font-serif-cn: "Noto Serif SC", "Songti SC", SimSun, serif;
+  --font-sans-cn: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono-label: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-ink);
+  /* Reserved gutter: locking body scroll inside the lightbox must not reflow the wall. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  color: var(--color-bone);
+  font-family: var(--font-sans-cn);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--color-bone);
+  color: var(--color-ink);
+}
+
+/* ---------- Wall: justified masonry with zero client-side measurement ----------
+   The row track is a fraction of the container inline size (100cqw / 600 ≈ 2px on a
+   1200px wall) instead of a fixed 8px, because a fixed track needs a px column width
+   to convert an aspect ratio into a track count. Making both the track AND the
+   gutter proportional keeps `span = f(aspect, columns)` exact for every viewport, so
+   the server-rendered markup already IS the final layout: no ResizeObserver, no
+   hydration re-flow, no CLS. The vertical gutter is padding inside the plate, which
+   keeps it out of the track math entirely. Keep GAP/TRACK in sync with format.ts. */
+.wall-frame {
+  container-type: inline-size;
+}
+
+.wall-grid {
+  --wall-cols: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--wall-cols), minmax(0, 1fr));
+  grid-auto-rows: calc(100cqw / 600);
+  column-gap: 2cqw;
+  row-gap: 0;
+  align-items: start;
+}
+
+@media (min-width: 640px) {
+  .wall-grid { --wall-cols: 3; }
+}
+
+@media (min-width: 1000px) {
+  .wall-grid { --wall-cols: 4; }
+}
+
+.plate {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 2cqw;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+  grid-row: span var(--sp2);
+}
+
+@media (min-width: 640px) {
+  .plate { grid-row: span var(--sp3); }
+}
+
+@media (min-width: 1000px) {
+  .plate { grid-row: span var(--sp4); }
+}
+
+.plate-media {
+  position: relative;
+  display: block;
+  background-color: var(--color-ink-2);
+  background-position: center;
+  background-size: cover;
+  box-shadow: inset 0 0 0 1px var(--color-hair);
+}
+
+.plate-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.plate:hover .plate-media {
+  box-shadow: inset 0 0 0 1px #3f3931;
+}
+
+.plate:focus-visible {
+  outline: 2px solid var(--color-vermilion);
+  outline-offset: 3px;
+}
+
+.plate-label,
+.plate-kind {
+  position: absolute;
+  font-family: var(--font-mono-label);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--color-bone-dim);
+  background: var(--color-ink);
+  padding: 4px 5px;
+  pointer-events: none;
+}
+
+.plate-label {
+  right: 0;
+  bottom: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Animated plates read as stills otherwise. Top-left, so the bottom label chip
+   can never overlap it on narrow plates. */
+.plate-kind {
+  top: 0;
+  left: 0;
+}
+
+.plate:hover .plate-label,
+.plate:hover .plate-kind {
+  color: var(--color-bone);
+}
+
+/* ---------- Lightbox: the only motion in the wall (180ms scale + fade) ---------- */
+.lb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--color-ink) 95%, transparent);
+  animation: lb-fade 180ms ease-out;
+}
+
+.lb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: min(96vw, 1500px);
+  max-height: 94dvh;
+  animation: lb-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.lb-media {
+  min-height: 0;
+  box-shadow: inset 0 0 0 1px var(--color-hair);
+  background-color: var(--color-ink-2);
+}
+
+.lb-media img,
+.lb-media video {
+  display: block;
+  max-width: 100%;
+  max-height: calc(94dvh - 84px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.lb-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--color-hair);
+  padding-top: 8px;
+  font-family: var(--font-mono-label);
+  font-size: 10px;
+  color: var(--color-bone-dim);
+}
+
+.lb-step {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 46px;
+  border: 1px solid var(--color-hair);
+  background: color-mix(in srgb, var(--color-ink) 88%, transparent);
+  color: var(--color-bone-dim);
+  font-family: var(--font-mono-label);
+  font-size: 13px;
+}
+
+.lb-step:hover { color: var(--color-bone); border-color: #3f3931; }
+.lb-step:focus-visible, .lb-close:focus-visible { outline: 2px solid var(--color-vermilion); outline-offset: 2px; }
+
+.lb-close {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--color-hair);
+  background: color-mix(in srgb, var(--color-ink) 88%, transparent);
+  color: var(--color-bone-dim);
+  font-family: var(--font-mono-label);
+  font-size: 11px;
+}
+
+.lb-close:hover { color: var(--color-bone); border-color: #3f3931; }
+
+@keyframes lb-fade {
+  from { opacity: 0; }
+}
+
+@keyframes lb-in {
+  from { opacity: 0; transform: scale(0.985); }
+}
+
+/* Hide the rail scrollbar on the info strip without disabling scrolling. */
+.no-bar {
+  scrollbar-width: none;
+}
+
+/* Fade the rail's trailing edge: the strip stays one line and scrolls sideways. */
+.bar-rail {
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent 100%);
+}
+
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

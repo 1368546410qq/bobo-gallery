@@ -1,0 +1,65 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { listPublishedCollections, listWall } from "@/lib/query";
+import { BarSep, TopBar } from "@/components/site/TopBar";
+import { EmptyState } from "@/components/site/EmptyState";
+import { Wall } from "@/components/wall/Wall";
+
+export const dynamic = "force-dynamic";
+
+type PageProps = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const collection = listPublishedCollections().find((entry) => entry.slug === slug);
+  if (!collection) return { title: "合集未找到" };
+  return {
+    title: collection.title,
+    description: collection.description ?? `${collection.title}，波波陈列室的一个合集。`,
+  };
+}
+
+export default async function CollectionPage({ params }: PageProps) {
+  const { slug } = await params;
+  const collection = listPublishedCollections().find((entry) => entry.slug === slug);
+  if (!collection) notFound();
+
+  const wall = listWall({ limit: 48, collectionSlug: slug });
+
+  return (
+    <div className="min-h-dvh">
+      <TopBar>
+        <Link href="/" className="shrink-0 font-mono-label text-[10px] text-bone-dim hover:text-bone">
+          ← 墙面
+        </Link>
+        <BarSep />
+        <span className="shrink-0 font-serif text-[13px] tracking-[0.14em] text-bone">{collection.title}</span>
+        <BarSep />
+        <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">
+          {wall.items.length}
+          {wall.nextCursor ? "+" : ""} 件
+        </span>
+      </TopBar>
+
+      {collection.description ? (
+        <p className="border-b border-hair px-3 py-2 text-[11px] leading-relaxed text-bone-dim sm:px-6">
+          {collection.description}
+        </p>
+      ) : null}
+
+      <main className="mx-auto max-w-[1500px] px-3 pb-4 pt-3 sm:px-6 sm:pt-5">
+        <Wall
+          initial={wall}
+          filter={{ collectionSlug: slug }}
+          empty={
+            <EmptyState
+              title="这个合集还空着"
+              note="合集里的标本还没上架，先回到整面墙看看别的吧。"
+            />
+          }
+        />
+      </main>
+    </div>
+  );
+}

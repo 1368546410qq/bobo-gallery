@@ -1,0 +1,12 @@
+# 把 gallery.example.com 换成你自己的域名，并把域名 A 记录指向这台服务器。
+# Caddy 会自动申请并续期 Let's Encrypt 证书。
+gallery.example.com {
+	encode zstd gzip
+
+	# 上传上限要盖过应用侧的 MAX_UPLOAD_MB（默认 200）。
+	request_body {
+		max_size 250MB
+	}
+
+	reverse_proxy app:3000
+}
