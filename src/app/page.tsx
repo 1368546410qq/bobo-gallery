@@ -30,6 +30,13 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           波波陈列室
         </Link>
         <BarSep />
+        <Link href="/upload" className="bar-cta" title="把你的图交上来，管理员审核后上墙">
+          投稿
+        </Link>
+        <Link href="/admin" className="bar-quiet" title="管理员入口：审核、整理、删除">
+          管理
+        </Link>
+        <BarSep />
         <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
 
         {activeTag ? (
@@ -87,6 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       <main className="mx-auto max-w-[1500px] px-3 pb-4 pt-3 sm:px-6 sm:pt-5">
         <Wall
           initial={wall}
+          layout="issues"
           filter={{ tag }}
           empty={
             <EmptyState

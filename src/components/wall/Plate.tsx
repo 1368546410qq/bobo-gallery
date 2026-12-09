@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import type { WallItem } from "@/lib/query";
 import { formatDims, formatBytes, kindChip, plateSpanStyle, specimenNo } from "./format";
 
@@ -8,11 +11,48 @@ export type PlateProps = {
   /** The first screenful loads eagerly; everything below waits for scroll. */
   eager: boolean;
   onOpen: () => void;
+  /**
+   * "natural" keeps the work's own aspect (justified wall). "cell" hands the box to
+   * the surrounding grid and crops to fill it, which is what keeps an issue's
+   * large/medium/small rhythm from leaving accidental holes. Full image lives in the
+   * lightbox and on the detail page either way.
+   */
+  fit?: "natural" | "cell";
 };
 
-export function Plate({ item, index, eager, onOpen }: PlateProps) {
+/**
+ * A moving plate mounts its loop only when it comes near the viewport.
+ * Animated GIFs must move on the wall, not only in the lightbox — but 29 of them
+ * all loading at once would blow the byte budget, so the loop is attached on approach.
+ */
+function useNearViewport(enabled: boolean) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [near, setNear] = useState(enabled);
+  useEffect(() => {
+    if (near) return;
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "500px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return { ref, near };
+}
+
+export function Plate({ item, index, eager, onOpen, fit = "natural" }: PlateProps) {
   const label = `${specimenNo(index)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)}`;
   const chip = kindChip(item.kind);
+  const moving = item.loop !== null;
+  const { ref, near } = useNearViewport(eager);
+  const showVideo = moving && near;
 
   return (
     <button
@@ -23,24 +63,41 @@ export function Plate({ item, index, eager, onOpen }: PlateProps) {
       aria-label={`${label}，打开灯箱`}
     >
       <span
+        ref={ref}
         className="plate-media"
         style={{
-          aspectRatio: `${item.width} / ${item.height}`,
+          ...(fit === "natural" ? { aspectRatio: `${item.width} / ${item.height}` } : {}),
           backgroundImage: item.blurDataUrl ? `url("${item.blurDataUrl}")` : undefined,
         }}
       >
-        {/* The grid only ever loads the derived thumb: originals would be tens of MB. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="plate-img"
-          src={item.thumb}
-          alt=""
-          width={item.width}
-          height={item.height}
-          loading={eager ? "eager" : "lazy"}
-          decoding="async"
-          fetchPriority={eager ? "high" : "auto"}
-        />
+        {showVideo ? (
+          <video
+            className="plate-img"
+            src={item.loop ?? undefined}
+            poster={item.thumb}
+            width={item.width}
+            height={item.height}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload={eager ? "auto" : "metadata"}
+            aria-hidden
+          />
+        ) : (
+          /* Stills and not-yet-near moving plates both use the derived thumb. */
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            className="plate-img"
+            src={item.thumb}
+            alt=""
+            width={item.width}
+            height={item.height}
+            loading={eager ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={eager ? "high" : "auto"}
+          />
+        )}
         {chip ? <span className="plate-kind">{chip}</span> : null}
         <span className="plate-label">{label}</span>
       </span>
