@@ -10,9 +10,19 @@ export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
+/** Non-ASCII slugs may arrive percent-encoded; compare on the decoded form. */
+function decodeSlug(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const collection = listPublishedCollections().find((entry) => entry.slug === slug);
+  const wanted = decodeSlug(slug);
+  const collection = listPublishedCollections().find((entry) => entry.slug === wanted);
   if (!collection) return { title: "合集未找到" };
   return {
     title: collection.title,
@@ -22,10 +32,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CollectionPage({ params }: PageProps) {
   const { slug } = await params;
-  const collection = listPublishedCollections().find((entry) => entry.slug === slug);
+  const wanted = decodeSlug(slug);
+  const collection = listPublishedCollections().find((entry) => entry.slug === wanted);
   if (!collection) notFound();
 
-  const wall = listCollectionWall(slug);
+  const wall = listCollectionWall(wanted);
 
   return (
     <div className="min-h-dvh">

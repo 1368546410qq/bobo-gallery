@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { deleteItemAction, hideItemAction, restoreItemAction } from "../../../../lib/admin-actions";
+import { useActionState, useState } from "react";
+import { bulkRenameAction, deleteItemAction, hideItemAction, restoreItemAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
 import { setCoverAction } from "../../../../lib/social-actions";
 import { KIND_LABEL, STATUS_LABEL, adminMediaUrl, formatBytes, formatTime } from "../../_lib/format";
@@ -12,6 +12,7 @@ export type AdminItemView = {
   storageKey: string;
   thumbFile: string;
   originalName: string;
+  title: string | null;
   kind: ItemKind;
   status: ItemStatus;
   bytes: number;
@@ -26,7 +27,17 @@ const actionClass = "border border-hair px-2 py-1 text-xs text-bone-dim hover:te
 
 type CoverResult = { itemId: string; ok: boolean; message: string };
 
+type RenameState = { ok: boolean; message: string } | null;
+
 export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: string | null }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [renameState, renameAction, renaming] = useActionState<RenameState, FormData>(bulkRenameAction, null);
+
+  function toggle(id: string) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]));
+  }
+
+  const allSelected = rows.length > 0 && selected.length === rows.length;
   /** The saved cover comes from the server on load; a pick here wins locally until reload. */
   const [cover, setCover] = useState<string | null>(coverId);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -49,10 +60,36 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
   }
 
   return (
-    <div className="overflow-x-auto border border-hair">
+    <>
+      <form action={renameAction} className="mb-2 flex flex-wrap items-center gap-2 border border-hair px-3 py-2">
+        {selected.map((id) => <input key={id} type="hidden" name="itemId" value={id} />)}
+        <span className="font-mono-label text-[10px] text-bone-dim">已选 {selected.length} 件</span>
+        <input name="prefix" maxLength={40} placeholder="前缀（留空则用「作品」）" aria-label="命名前缀"
+          className="h-6 w-[150px] min-w-0 border-b border-hair bg-transparent px-0 text-xs text-bone placeholder:text-bone-dim/70 focus:border-bone-dim focus:outline-none" />
+        <input name="start" type="number" min={1} defaultValue={1} aria-label="起始序号"
+          className="h-6 w-[64px] border-b border-hair bg-transparent px-0 text-xs text-bone focus:border-bone-dim focus:outline-none" />
+        <button type="submit" disabled={renaming || selected.length === 0}
+          className="border border-hair px-2 py-1 text-xs text-bone-dim hover:text-bone disabled:opacity-40">
+          {renaming ? "改名中…" : "批量改名"}
+        </button>
+        <button type="button" onClick={() => setSelected([])} disabled={selected.length === 0}
+          className="px-1 text-xs text-bone-dim hover:text-bone disabled:opacity-40">清空</button>
+        {renameState ? (
+          <span className={`text-xs ${renameState.ok ? "text-bone-dim" : "text-vermilion"}`}>{renameState.message}</span>
+        ) : null}
+      </form>
+      <div className="overflow-x-auto border border-hair">
       <table className="w-full min-w-[900px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-hair text-left font-mono-label text-[11px] uppercase tracking-widest text-bone-dim">
+            <th className="w-8 px-2 py-2">
+              <input
+                type="checkbox"
+                aria-label={allSelected ? "取消全选" : "全选"}
+                checked={allSelected}
+                onChange={() => setSelected(allSelected ? [] : rows.map((row) => row.id))}
+              />
+            </th>
             <th className="px-3 py-2">预览</th>
             <th className="px-3 py-2">文件</th>
             <th className="px-3 py-2">状态</th>
@@ -65,6 +102,14 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-b border-hair/60 align-top">
+              <td className="px-2 py-2 align-middle">
+                <input
+                  type="checkbox"
+                  aria-label={`选中 ${row.originalName}`}
+                  checked={selected.includes(row.id)}
+                  onChange={() => toggle(row.id)}
+                />
+              </td>
               <td className="px-3 py-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -80,7 +125,7 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
                   className="block truncate text-bone hover:underline"
                   title={row.originalName}
                 >
-                  {row.originalName}
+                  {row.title ?? row.originalName}
                 </Link>
                 <p className="font-mono-label text-[11px] text-bone-dim">
                   {KIND_LABEL[row.kind]} · {row.id}
@@ -170,6 +215,7 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }

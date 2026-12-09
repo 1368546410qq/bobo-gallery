@@ -259,6 +259,40 @@ export async function restoreItemAction(formData: FormData): Promise<void> {
   revalidateAdmin();
 }
 
+/** Bulk rename: sets the display title to prefix-NNN for every selected item, in order. */
+export async function bulkRenameAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const session = await requireAdmin();
+  const ids = readIds(formData);
+  if (ids.length === 0) return { ok: false, message: "先勾选要改名的条目" };
+  const prefix = String(formData.get("prefix") ?? "").trim().slice(0, 40) || "作品";
+  const rawStart = Number(formData.get("start") ?? "");
+  const start = Number.isFinite(rawStart) && rawStart > 0 ? Math.trunc(rawStart) : 1;
+  const db = getDb();
+  const now = Date.now();
+  let touched = 0;
+  db.transaction((tx) => {
+    ids.forEach((id, offset) => {
+      const row = tx.select().from(items).where(eq(items.id, id)).get();
+      if (!row) return;
+      const title = `${prefix}-${String(start + offset).padStart(3, "0")}`;
+      tx.update(items).set({ title }).where(eq(items.id, id)).run();
+      tx.insert(auditLog)
+        .values({
+          id: newAuditId(),
+          action: "rename",
+          actorKind: "admin",
+          itemId: id,
+          detail: JSON.stringify({ by: session.username, from: row.title, to: title }),
+          createdAt: now,
+        })
+        .run();
+      touched += 1;
+    });
+  });
+  revalidateAdmin();
+  return { ok: true, message: `已改名 ${touched} 条` };
+}
+
 /** Soft delete in the row, hard delete on disk, one audit line per item. */
 export async function deleteItemAction(formData: FormData): Promise<void> {
   const session = await requireAdmin();
