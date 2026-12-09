@@ -4,10 +4,15 @@ import { useState } from "react";
 
 type EntryState = "queued" | "uploading" | "done" | "failed";
 
+/** Matches the server-side clamp in the upload route, so nothing is silently truncated. */
+const TITLE_MAX = 80;
+
 type Entry = {
   id: string;
   file: File;
   name: string;
+  /** Optional work title; empty leaves the item untitled and the file name stands in for it. */
+  title: string;
   size: number;
   progress: number;
   state: EntryState;
@@ -49,6 +54,8 @@ function uploadOne(entry: Entry, nickname: string, onProgress: (percent: number)
     xhr.setRequestHeader("content-type", "application/octet-stream");
     xhr.setRequestHeader("x-file-name", encodeURIComponent(entry.name));
     if (nickname) xhr.setRequestHeader("x-uploader-name", encodeURIComponent(nickname));
+    // The server decodes this with decodeURIComponent, so CJK titles survive the header trip.
+    if (entry.title.trim()) xhr.setRequestHeader("x-item-title", encodeURIComponent(entry.title.trim()));
     xhr.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable && event.total > 0) {
         onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
@@ -75,6 +82,7 @@ export function UploadForm({ maxMb, maxFiles }: { maxMb: number; maxFiles: numbe
       id: crypto.randomUUID(),
       file,
       name: file.name,
+      title: "",
       size: file.size,
       progress: 0,
       state: tooBig ? "failed" : "queued",
@@ -212,6 +220,17 @@ export function UploadForm({ maxMb, maxFiles }: { maxMb: number; maxFiles: numbe
                     ? `${entry.progress}% · ${entry.message}`
                     : entry.message}
               </p>
+              <label className="mt-2 flex items-center gap-2 text-[11px] text-bone-dim">
+                作品名（选填）
+                <input
+                  value={entry.title}
+                  onChange={(event) => patchEntry(entry.id, { title: event.target.value })}
+                  maxLength={TITLE_MAX}
+                  disabled={entry.state !== "queued"}
+                  placeholder="留空就用文件名"
+                  className="min-w-0 flex-1 border border-hair bg-ink-2 px-2 py-1 text-xs text-bone outline-none placeholder:text-bone-dim focus:border-bone-dim disabled:opacity-40"
+                />
+              </label>
             </li>
           ))}
         </ul>

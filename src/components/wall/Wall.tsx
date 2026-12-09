@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { WallItem, WallPage } from "@/lib/query";
+import { toggleLikeAction } from "@/lib/social-actions";
+import type { WallItem, WallPage, WallSort } from "@/lib/query";
 import { Featured } from "./Featured";
 import { Issue } from "./Issue";
 import { Lightbox } from "./Lightbox";
 import { Plate } from "./Plate";
+import { WallIndex } from "./WallIndex";
 
 export type WallFilter = {
   tag?: string | null;
+  q?: string | null;
+  sort?: WallSort;
   collectionSlug?: string | null;
 };
 
@@ -22,12 +26,17 @@ export type WallProps = {
    * justified wall used where chronological grouping would be noise (collections).
    */
   layout?: "grid" | "issues";
+  /** Admin-chosen cover; ignored when it is not inside the current filter. */
+  coverId?: string | null;
 };
 
 const PAGE_SIZE = 24;
 const EAGER_PLATES = 8;
+const NOTICE_MS = 4000;
 
 type IssueGroup = { key: string; title: string; entries: { item: WallItem; index: number }[] };
+
+const issueId = (key: string): string => `issue-${key}`;
 
 /** Archive dates are Beijing time, matching formatDate, so grouping never shifts by host TZ. */
 function groupByMonth(items: WallItem[], offset: number): IssueGroup[] {
@@ -47,11 +56,12 @@ function groupByMonth(items: WallItem[], offset: number): IssueGroup[] {
   return groups;
 }
 
-export function Wall({ initial, filter, empty, layout = "grid" }: WallProps) {
+export function Wall({ initial, filter, empty, layout = "grid", coverId = null }: WallProps) {
   const [items, setItems] = useState<WallItem[]>(initial.items);
   const [exhausted, setExhausted] = useState<boolean>(initial.nextCursor === null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const cursorRef = useRef<string | null>(initial.nextCursor);
   const inFlightRef = useRef(false);
@@ -66,6 +76,8 @@ export function Wall({ initial, filter, empty, layout = "grid" }: WallProps) {
     try {
       const query = new URLSearchParams({ cursor, limit: String(PAGE_SIZE) });
       if (filter?.tag) query.set("tag", filter.tag);
+      if (filter?.q) query.set("q", filter.q);
+      if (filter?.sort) query.set("sort", filter.sort);
       if (filter?.collectionSlug) query.set("collection", filter.collectionSlug);
       const response = await fetch(`/api/items?${query.toString()}`);
       if (!response.ok) throw new Error(`wall request failed: ${response.status}`);
@@ -79,7 +91,7 @@ export function Wall({ initial, filter, empty, layout = "grid" }: WallProps) {
       inFlightRef.current = false;
       setLoading(false);
     }
-  }, [filter?.tag, filter?.collectionSlug]);
+  }, [filter?.tag, filter?.q, filter?.sort, filter?.collectionSlug]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -94,42 +106,101 @@ export function Wall({ initial, filter, empty, layout = "grid" }: WallProps) {
     return () => observer.disconnect();
   }, [loadMore, exhausted, failed]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
   const closeViewer = useCallback(() => setOpenIndex(null), []);
+
+  /** One flip, used before and after the round trip: the count answers the click at once. */
+  const flipLike = useCallback((itemId: string) => {
+    setItems((previous) =>
+      previous.map((entry) =>
+        entry.id === itemId
+          ? {
+              ...entry,
+              likedByMe: !entry.likedByMe,
+              likeCount: Math.max(entry.likeCount + (entry.likedByMe ? -1 : 1), 0),
+            }
+          : entry,
+      ),
+    );
+  }, []);
+
+  const toggleLike = useCallback(
+    (itemId: string) => {
+      flipLike(itemId);
+      void toggleLikeAction(itemId)
+        .then((result) => {
+          if (result.ok) return;
+          flipLike(itemId);
+          setNotice(result.message);
+        })
+        .catch(() => {
+          flipLike(itemId);
+          setNotice("点赞没能送出，再试一次");
+        });
+    },
+    [flipLike],
+  );
 
   if (items.length === 0) {
     return <>{empty}</>;
   }
 
   const editorial = layout === "issues";
-  const cover = editorial ? (items[0] ?? null) : null;
-  const rest = cover ? items.slice(1) : items;
+  // A hand-picked cover leads the wall; everything else keeps its chronological order.
+  const ordered =
+    editorial && coverId
+      ? (() => {
+          const chosen = items.find((item) => item.id === coverId);
+          return chosen ? [chosen, ...items.filter((item) => item.id !== coverId)] : items;
+        })()
+      : items;
+  const cover = editorial ? (ordered[0] ?? null) : null;
+  const rest = cover ? ordered.slice(1) : ordered;
   const groups = editorial ? groupByMonth(rest, cover ? 1 : 0) : [];
 
   return (
     <>
+      {editorial && groups.length > 0 ? (
+        <WallIndex
+          issues={groups.map((group) => ({
+            id: issueId(group.key),
+            title: group.title,
+            count: group.entries.length,
+          }))}
+        />
+      ) : null}
+
       {cover ? <Featured item={cover} onOpen={() => setOpenIndex(0)} /> : null}
 
       {editorial ? (
         groups.map((group) => (
           <Issue
             key={group.key}
+            id={issueId(group.key)}
             title={group.title}
             note={`${group.entries.length} 件`}
             entries={group.entries}
             eagerUntil={EAGER_PLATES}
             onOpen={setOpenIndex}
+            onLike={toggleLike}
           />
         ))
       ) : (
         <div className="wall-frame">
           <div className="wall-grid">
-            {items.map((item, position) => (
+            {ordered.map((item, position) => (
               <Plate
                 key={item.id}
                 item={item}
                 index={position + 1}
                 eager={position < EAGER_PLATES}
                 onOpen={() => setOpenIndex(position)}
+                onLike={toggleLike}
               />
             ))}
           </div>
@@ -155,8 +226,17 @@ export function Wall({ initial, filter, empty, layout = "grid" }: WallProps) {
         )}
       </div>
 
+      {notice ? (
+        <div
+          role="status"
+          className="fixed left-1/2 top-12 z-[70] -translate-x-1/2 border border-hair bg-ink-2 px-3 py-1.5 font-mono-label text-[10px] text-bone-dim shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+        >
+          {notice}
+        </div>
+      ) : null}
+
       {openIndex !== null ? (
-        <Lightbox items={items} index={openIndex} onClose={closeViewer} onIndexChange={setOpenIndex} />
+        <Lightbox items={ordered} index={openIndex} onClose={closeViewer} onIndexChange={setOpenIndex} />
       ) : null}
     </>
   );

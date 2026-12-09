@@ -26,6 +26,7 @@ export const items = sqliteTable(
     title: text("title"),
     originalName: text("original_name").notNull(),
     uploaderName: text("uploader_name"),
+    uploaderVisitorId: text("uploader_visitor_id"),
     uploaderIpHash: text("uploader_ip_hash"),
     createdAt: integer("created_at").notNull(),
     approvedAt: integer("approved_at"),
@@ -134,3 +135,86 @@ export const rateLimits = sqliteTable("rate_limits", {
   windowStart: integer("window_start").notNull(),
   expiresAt: integer("expires_at").notNull(),
 });
+
+/**
+ * A visitor is a name plus a signed cookie identity. No password, no email: it is the
+ * lightest identity that can still own likes, comments and a rename request.
+ */
+export const visitors = sqliteTable(
+  "visitors",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull().unique(),
+    pendingName: text("pending_name"),
+    createdAt: integer("created_at").notNull(),
+    lastSeenAt: integer("last_seen_at").notNull(),
+    ipHash: text("ip_hash"),
+  },
+  (t) => [uniqueIndex("visitors_name_idx").on(t.name)],
+);
+
+export const NAME_REQUEST_STATUSES = ["pending", "approved", "rejected"] as const;
+export type NameRequestStatus = (typeof NAME_REQUEST_STATUSES)[number];
+
+export const nameRequests = sqliteTable(
+  "name_requests",
+  {
+    id: text("id").primaryKey(),
+    visitorId: text("visitor_id")
+      .notNull()
+      .references(() => visitors.id, { onDelete: "cascade" }),
+    fromName: text("from_name").notNull(),
+    toName: text("to_name").notNull(),
+    status: text("status").notNull().$type<NameRequestStatus>(),
+    createdAt: integer("created_at").notNull(),
+    decidedAt: integer("decided_at"),
+    decidedBy: text("decided_by"),
+  },
+  (t) => [index("name_requests_status_idx").on(t.status, t.createdAt)],
+);
+
+export const likes = sqliteTable(
+  "likes",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    visitorId: text("visitor_id")
+      .notNull()
+      .references(() => visitors.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.visitorId] }),
+    index("likes_item_idx").on(t.itemId),
+    index("likes_visitor_idx").on(t.visitorId),
+  ],
+);
+
+export const comments = sqliteTable(
+  "comments",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    visitorId: text("visitor_id")
+      .notNull()
+      .references(() => visitors.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: integer("created_at").notNull(),
+    deletedAt: integer("deleted_at"),
+    deletedBy: text("deleted_by"),
+  },
+  (t) => [
+    index("comments_item_idx").on(t.itemId, t.createdAt),
+    index("comments_visitor_idx").on(t.visitorId),
+  ],
+);
+
+/** Small key/value store for site-level choices such as the hand-picked cover. */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
+

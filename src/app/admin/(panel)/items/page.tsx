@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ITEM_KINDS, ITEM_STATUSES, type ItemKind, type ItemStatus } from "../../../../lib/db/schema";
+import { getCoverItemId } from "../../../../lib/query";
 import { listAdminItems } from "../../_lib/admin-data";
 import { STATUS_LABEL } from "../../_lib/format";
 import { requireAdminPage } from "../../_lib/session";
@@ -75,7 +76,7 @@ export default async function AdminItemsPage({
         ))}
       </div>
 
-      <ItemsTable rows={rows} />
+      <ItemsTable rows={rows} coverId={getCoverItemId()} />
     </section>
   );
 }

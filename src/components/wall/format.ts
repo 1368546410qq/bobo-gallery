@@ -78,3 +78,20 @@ export function kindName(kind: ItemKind): string {
 export function formatDate(timestamp: number): string {
   return new Date(timestamp + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
+
+/** The three knobs the public wall keeps in the query string. */
+export type WallParams = { q?: string | null; tag?: string | null; sort?: "new" | "likes" };
+
+/**
+ * Every wall control is a link, so the view state has to survive the round trip:
+ * search, tag and sort are carried forward together, defaults omitted.
+ */
+export function wallHref(params: WallParams): string {
+  const search = new URLSearchParams();
+  const q = params.q?.trim();
+  if (q) search.set("q", q);
+  if (params.tag) search.set("tag", params.tag);
+  if (params.sort === "likes") search.set("sort", "likes");
+  const query = search.toString();
+  return query ? `/?${query}` : "/";
+}

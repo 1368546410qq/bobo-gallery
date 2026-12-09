@@ -1,5 +1,6 @@
 import type { ItemKind } from "@/lib/db/schema";
-import { decodeCursor, listWall } from "@/lib/query";
+import { decodeCursor, listWall, type WallSort } from "@/lib/query";
+import { readVisitorId } from "@/lib/visitor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,15 +19,29 @@ function parseLimit(raw: string | null): number {
   return Math.min(Math.floor(value), MAX_LIMIT);
 }
 
+function parseSort(raw: string | null): WallSort {
+  return raw === "likes" ? "likes" : "new";
+}
+
+function parseQuery(raw: string | null): string | null {
+  const trimmed = raw?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /** Cursor continuation for the wall; the client only ever appends. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  // The appended plates need the same "you liked this" flag as the ones the RSC sent.
+  const viewerId = await readVisitorId();
   const page = listWall({
     cursor: decodeCursor(url.searchParams.get("cursor")),
     limit: parseLimit(url.searchParams.get("limit")),
     tag: url.searchParams.get("tag"),
     kind: parseKind(url.searchParams.get("kind")),
     collectionSlug: url.searchParams.get("collection"),
+    sort: parseSort(url.searchParams.get("sort")),
+    q: parseQuery(url.searchParams.get("q")),
+    viewerId,
   });
 
   return Response.json(page, {

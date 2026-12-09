@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { deleteItemAction, hideItemAction, restoreItemAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
+import { setCoverAction } from "../../../../lib/social-actions";
 import { KIND_LABEL, STATUS_LABEL, adminMediaUrl, formatBytes, formatTime } from "../../_lib/format";
 
 export type AdminItemView = {
@@ -22,7 +24,22 @@ export type AdminItemView = {
 
 const actionClass = "border border-hair px-2 py-1 text-xs text-bone-dim hover:text-bone";
 
-export function ItemsTable({ rows }: { rows: AdminItemView[] }) {
+type CoverResult = { itemId: string; ok: boolean; message: string };
+
+export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: string | null }) {
+  /** The saved cover comes from the server on load; a pick here wins locally until reload. */
+  const [cover, setCover] = useState<string | null>(coverId);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [coverResult, setCoverResult] = useState<CoverResult | null>(null);
+
+  async function pickCover(itemId: string) {
+    setBusyId(itemId);
+    const state = await setCoverAction(itemId);
+    setCoverResult({ itemId, ok: state.ok, message: state.message });
+    if (state.ok) setCover(itemId);
+    setBusyId(null);
+  }
+
   if (rows.length === 0) {
     return (
       <p className="border border-hair px-4 py-12 text-center text-sm text-bone-dim">
@@ -68,6 +85,11 @@ export function ItemsTable({ rows }: { rows: AdminItemView[] }) {
                 <p className="font-mono-label text-[11px] text-bone-dim">
                   {KIND_LABEL[row.kind]} · {row.id}
                 </p>
+                {row.id === cover ? (
+                  <p className="font-mono-label text-[11px] uppercase tracking-widest text-bone">
+                    当前封面
+                  </p>
+                ) : null}
               </td>
               <td className="whitespace-nowrap px-3 py-2 text-xs">
                 <span className={row.deletedAt ? "text-vermilion" : "text-bone"}>
@@ -93,6 +115,16 @@ export function ItemsTable({ rows }: { rows: AdminItemView[] }) {
               </td>
               <td className="whitespace-nowrap px-3 py-2">
                 <div className="flex flex-wrap items-center gap-1">
+                  {row.status === "approved" && row.deletedAt === null ? (
+                    <button
+                      type="button"
+                      onClick={() => void pickCover(row.id)}
+                      disabled={busyId === row.id}
+                      className={actionClass}
+                    >
+                      {busyId === row.id ? "设置中…" : "设为封面"}
+                    </button>
+                  ) : null}
                   <form action={hideItemAction}>
                     <input type="hidden" name="itemId" value={row.id} />
                     <button type="submit" className={actionClass}>
@@ -126,6 +158,13 @@ export function ItemsTable({ rows }: { rows: AdminItemView[] }) {
                     </button>
                   </form>
                 </div>
+                {coverResult?.itemId === row.id ? (
+                  <p
+                    className={`mt-1 text-[11px] ${coverResult.ok ? "text-bone-dim" : "text-vermilion"}`}
+                  >
+                    {coverResult.message}
+                  </p>
+                ) : null}
               </td>
             </tr>
           ))}

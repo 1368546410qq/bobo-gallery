@@ -19,7 +19,10 @@ export type IngestInput = {
   tmpPath: string;
   originalName: string;
   status: Extract<ItemStatus, "pending" | "approved">;
+  /** Display title chosen by whoever uploaded it; falls back to the file name. */
+  title?: string | null;
   uploaderName?: string | null;
+  uploaderVisitorId?: string | null;
   uploaderIpHash?: string | null;
   approvedBy?: string | null;
   createdAt?: number;
@@ -78,7 +81,9 @@ export async function ingest(input: IngestInput): Promise<IngestResult> {
             blurDataUrl: derived.blurDataUrl || null,
             status: input.status,
             originalName: input.originalName,
+            title: input.title ?? null,
             uploaderName: input.uploaderName ?? null,
+            uploaderVisitorId: input.uploaderVisitorId ?? null,
             uploaderIpHash: input.uploaderIpHash ?? null,
             createdAt: now,
             approvedAt: input.status === "approved" ? now : null,

@@ -3,6 +3,7 @@ import { env } from "../../../lib/env";
 import { IngestError, ingest } from "../../../lib/media/ingest";
 import { UnsupportedTypeError, sniff } from "../../../lib/media/sniff";
 import { tmpFilePath } from "../../../lib/storage";
+import { readVisitorId } from "../../../lib/visitor";
 import {
   ACCEPTED_LABEL,
   BYTES_PER_MB,
@@ -53,6 +54,12 @@ function originalNameFrom(raw: string | null): string {
 function uploaderNameFrom(raw: string | null): string | null {
   const decoded = decodeHeader(raw).replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return decoded ? decoded.slice(0, 40) : null;
+}
+
+/** The visitor may name the work; an empty title just leaves it untitled. */
+function titleFrom(raw: string | null): string | null {
+  const decoded = decodeHeader(raw).replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return decoded ? decoded.slice(0, 80) : null;
 }
 
 function isNoSpace(err: unknown): boolean {
@@ -137,6 +144,15 @@ async function writeBodyToFile(
 export async function PUT(req: Request): Promise<Response> {
   const originalName = originalNameFrom(req.headers.get("x-file-name"));
   const uploaderName = uploaderNameFrom(req.headers.get("x-uploader-name"));
+  const title = titleFrom(req.headers.get("x-item-title"));
+  // Best-effort identity: outside a request scope (tests, tooling) cookies() is unavailable,
+  // and an upload must still succeed without it.
+  let visitorId: string | null = null;
+  try {
+    visitorId = await readVisitorId();
+  } catch {
+    visitorId = null;
+  }
   const ipHash = requestIpHash(req);
   const maxBytes = Math.max(1, env.MAX_UPLOAD_MB) * BYTES_PER_MB;
 
@@ -182,8 +198,10 @@ export async function PUT(req: Request): Promise<Response> {
     const result = await ingest({
       tmpPath,
       originalName,
+      title,
       status: "pending",
       uploaderName,
+      uploaderVisitorId: visitorId,
       uploaderIpHash: ipHash,
     });
     recordUploadUsage({

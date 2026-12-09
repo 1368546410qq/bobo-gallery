@@ -11,6 +11,7 @@ export type PlateProps = {
   /** The first screenful loads eagerly; everything below waits for scroll. */
   eager: boolean;
   onOpen: () => void;
+  onLike: (itemId: string) => void;
   /**
    * "natural" keeps the work's own aspect (justified wall). "cell" hands the box to
    * the surrounding grid and crops to fill it, which is what keeps an issue's
@@ -47,7 +48,12 @@ function useNearViewport(enabled: boolean) {
   return { ref, near };
 }
 
-export function Plate({ item, index, eager, onOpen, fit = "natural" }: PlateProps) {
+/**
+ * Two controls, never nested: the media is the button that opens the lightbox, and the
+ * count chip in the top-right corner is a separate button that toggles the like. A like
+ * can therefore never open the lightbox, and an open never counts as a like.
+ */
+export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: PlateProps) {
   const label = `${specimenNo(index)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)}`;
   const chip = kindChip(item.kind);
   const moving = item.loop !== null;
@@ -55,52 +61,68 @@ export function Plate({ item, index, eager, onOpen, fit = "natural" }: PlateProp
   const showVideo = moving && near;
 
   return (
-    <button
-      type="button"
-      className="plate"
-      style={plateSpanStyle(item.width, item.height)}
-      onClick={onOpen}
-      aria-label={`${label}，打开灯箱`}
-    >
-      <span
-        ref={ref}
-        className="plate-media"
-        style={{
-          ...(fit === "natural" ? { aspectRatio: `${item.width} / ${item.height}` } : {}),
-          backgroundImage: item.blurDataUrl ? `url("${item.blurDataUrl}")` : undefined,
-        }}
+    <div className="plate" style={plateSpanStyle(item.width, item.height)}>
+      <button
+        type="button"
+        className="block w-full cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-vermilion"
+        onClick={onOpen}
+        aria-label={`${label}，打开灯箱`}
       >
-        {showVideo ? (
-          <video
-            className="plate-img"
-            src={item.loop ?? undefined}
-            poster={item.thumb}
-            width={item.width}
-            height={item.height}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload={eager ? "auto" : "metadata"}
-            aria-hidden
-          />
-        ) : (
-          /* Stills and not-yet-near moving plates both use the derived thumb. */
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            className="plate-img"
-            src={item.thumb}
-            alt=""
-            width={item.width}
-            height={item.height}
-            loading={eager ? "eager" : "lazy"}
-            decoding="async"
-            fetchPriority={eager ? "high" : "auto"}
-          />
-        )}
-        {chip ? <span className="plate-kind">{chip}</span> : null}
-        <span className="plate-label">{label}</span>
-      </span>
-    </button>
+        <span
+          ref={ref}
+          className="plate-media"
+          style={{
+            ...(fit === "natural" ? { aspectRatio: `${item.width} / ${item.height}` } : {}),
+            backgroundImage: item.blurDataUrl ? `url("${item.blurDataUrl}")` : undefined,
+          }}
+        >
+          {showVideo ? (
+            <video
+              className="plate-img"
+              src={item.loop ?? undefined}
+              poster={item.thumb}
+              width={item.width}
+              height={item.height}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload={eager ? "auto" : "metadata"}
+              aria-hidden
+            />
+          ) : (
+            /* Stills and not-yet-near moving plates both use the derived thumb. */
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              className="plate-img"
+              src={item.thumb}
+              alt=""
+              width={item.width}
+              height={item.height}
+              loading={eager ? "eager" : "lazy"}
+              decoding="async"
+              fetchPriority={eager ? "high" : "auto"}
+            />
+          )}
+          {chip ? <span className="plate-kind">{chip}</span> : null}
+          <span className="plate-label">{label}</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className={
+          "absolute right-0 top-0 flex cursor-pointer items-center gap-1 border-0 bg-ink px-[5px] py-[4px] font-mono-label text-[10px] leading-none tracking-[0.02em] " +
+          (item.likedByMe ? "text-vermilion" : "text-bone-dim hover:text-bone")
+        }
+        onClick={() => onLike(item.id)}
+        aria-pressed={item.likedByMe}
+        aria-label={`${item.likedByMe ? "取消赞" : "点赞"}，当前 ${item.likeCount} 个赞`}
+        title={item.likedByMe ? "取消赞" : "点赞"}
+      >
+        <span aria-hidden>{item.likedByMe ? "♥" : "♡"}</span>
+        <span>{item.likeCount}</span>
+      </button>
+    </div>
   );
 }

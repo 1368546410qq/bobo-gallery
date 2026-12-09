@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { logoutAction } from "../../../lib/admin-actions";
+import { countPendingNameRequests } from "../../../lib/query";
 import { countPendingItems } from "../_lib/admin-data";
 import { requireAdminPage } from "../_lib/session";
 
@@ -7,6 +8,8 @@ const NAV = [
   { href: "/admin", label: "待审队列" },
   { href: "/admin/items", label: "全部条目" },
   { href: "/admin/collections", label: "合集" },
+  { href: "/admin/names", label: "改名审核" },
+  { href: "/admin/comments", label: "评论" },
   { href: "/admin/audit", label: "审计日志" },
 ];
 
@@ -16,7 +19,10 @@ export default async function AdminPanelLayout({
   children: React.ReactNode;
 }) {
   const session = await requireAdminPage();
-  const pending = countPendingItems();
+  const todos: Record<string, number> = {
+    "/admin": countPendingItems(),
+    "/admin/names": countPendingNameRequests(),
+  };
 
   return (
     <div className="min-h-dvh bg-ink">
@@ -29,8 +35,10 @@ export default async function AdminPanelLayout({
             {NAV.map((item) => (
               <Link key={item.href} href={item.href} className="hover:text-bone">
                 {item.label}
-                {item.href === "/admin" && pending > 0 ? (
-                  <span className="ml-1 font-mono-label text-xs text-vermilion">{pending}</span>
+                {(todos[item.href] ?? 0) > 0 ? (
+                  <span className="ml-1 font-mono-label text-xs text-vermilion">
+                    {todos[item.href]}
+                  </span>
                 ) : null}
               </Link>
             ))}
