@@ -64,6 +64,19 @@ netsh advfirewall firewall add rule name="BoboGallery" dir=in action=allow proto
 
 ### R3 公网
 
+**3a · 冻结地址（Tailscale Funnel，免费、免域名、地址永久不变）**
+
+```bash
+tailscale set --hostname bobo-gallery   # 只改一次，机器名即子域名
+tailscale funnel --bg 3000              # 首次需在浏览器里授权 Funnel（每个 tailnet 一次）
+tailscale funnel status                 # 确认 / -> proxy http://127.0.0.1:3000
+```
+
+地址形如 `https://bobo-gallery.<你的tailnet>.ts.net`，HTTPS 证书自动签发，不用买域名、不用开路由器端口。
+
+**前提（很容易踩）**：Funnel 是反向代理，不是托管。本机 3000 端口必须一直有 `pnpm start` 在跑；
+电脑关机或睡眠，这个地址就是 502。想让它在重启后自己恢复，用 NSSM 把 `deploy\start.bat` 注册成服务。
+
 **3a-0 · 最省事的临时地址（免费、不需要域名、不开端口）**
 
 双击 `deploy\tunnel.bat`，窗口里会打印一个 `https://xxxx.trycloudflare.com` 地址，直接发人即可。
