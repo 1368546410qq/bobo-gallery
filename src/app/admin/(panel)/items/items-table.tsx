@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { deleteItemAction, hideItemAction, restoreItemAction, saveItemTitlesAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
 import { setCoverAction } from "../../../../lib/social-actions";
@@ -33,7 +33,7 @@ type SaveState = { ok: boolean; message: string } | null;
 /** Rows whose draft title differs from what the server sent. */
 function changedEntries(rows: AdminItemView[], drafts: Record<string, string>) {
   return rows
-    .filter((row) => (drafts[row.id] ?? "") !== (row.title ?? ""))
+    .filter((row) => drafts[row.id] !== undefined && drafts[row.id] !== (row.title ?? ""))
     .map((row) => ({ id: row.id, title: (drafts[row.id] ?? "").trim() }));
 }
 
@@ -63,6 +63,18 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
   }
 
   const allSelected = rows.length > 0 && selected.length === rows.length;
+  // Paging swaps `rows` on the same client instance, so the draft map has to resync
+  // or every row on page 2+ shows an empty input that claims to be a pending edit.
+  const rowSignature = rows.map((row) => row.id).join(",");
+  const signatureRef = useRef(rowSignature);
+  useEffect(() => {
+    if (signatureRef.current === rowSignature) return;
+    signatureRef.current = rowSignature;
+    setDrafts(Object.fromEntries(rows.map((row) => [row.id, row.title ?? ""])));
+    setSelected([]);
+    setSaveState(null);
+  }, [rowSignature, rows]);
+
   const pending = changedEntries(rows, drafts);
   const [prefix, setPrefix] = useState("");
   const [start, setStart] = useState("1");
