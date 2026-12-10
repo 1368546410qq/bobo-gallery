@@ -14,6 +14,8 @@ export type AdminItemFilters = {
   status?: ItemStatus | null;
   kind?: ItemKind | null;
   limit?: number;
+  /** 1-based page index; the table pages because 200+ rows of images is a heavy page. */
+  page?: number;
 };
 
 function attachThumbs(rows: (typeof items.$inferSelect)[]): AdminItemRow[] {
@@ -55,45 +57,33 @@ export function countPendingItems(): number {
     .all().length;
 }
 
+export const ADMIN_PAGE_SIZE = 100;
+
+function adminWhere(filters: AdminItemFilters) {
+  const parts = [];
+  if (filters.status) parts.push(eq(items.status, filters.status));
+  if (filters.kind) parts.push(eq(items.kind, filters.kind));
+  return parts.length > 0 ? and(...parts) : undefined;
+}
+
 export function listAdminItems(filters: AdminItemFilters = {}): AdminItemRow[] {
-  const limit = filters.limit ?? 200;
-  const db = getDb();
-  if (filters.status && filters.kind) {
-    return attachThumbs(
-      db
-        .select()
-        .from(items)
-        .where(and(eq(items.status, filters.status), eq(items.kind, filters.kind)))
-        .orderBy(desc(items.createdAt), desc(items.id))
-        .limit(limit)
-        .all(),
-    );
-  }
-  if (filters.status) {
-    return attachThumbs(
-      db
-        .select()
-        .from(items)
-        .where(eq(items.status, filters.status))
-        .orderBy(desc(items.createdAt), desc(items.id))
-        .limit(limit)
-        .all(),
-    );
-  }
-  if (filters.kind) {
-    return attachThumbs(
-      db
-        .select()
-        .from(items)
-        .where(eq(items.kind, filters.kind))
-        .orderBy(desc(items.createdAt), desc(items.id))
-        .limit(limit)
-        .all(),
-    );
-  }
+  const limit = filters.limit ?? ADMIN_PAGE_SIZE;
+  const page = Math.max(1, Math.trunc(filters.page ?? 1));
   return attachThumbs(
-    db.select().from(items).orderBy(desc(items.createdAt), desc(items.id)).limit(limit).all(),
+    getDb()
+      .select()
+      .from(items)
+      .where(adminWhere(filters))
+      .orderBy(desc(items.createdAt), desc(items.id))
+      .limit(limit)
+      .offset((page - 1) * limit)
+      .all(),
   );
+}
+
+/** Total for the current filter, so the page can stop pretending it shows everything. */
+export function countAdminItems(filters: AdminItemFilters = {}): number {
+  return getDb().select().from(items).where(adminWhere(filters)).all().length;
 }
 
 export type AuditRow = typeof auditLog.$inferSelect;
