@@ -54,7 +54,8 @@ function useNearViewport(enabled: boolean) {
  * can therefore never open the lightbox, and an open never counts as a like.
  */
 export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: PlateProps) {
-  const label = `${specimenNo(index)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)}`;
+  const name = item.title ?? item.originalName;
+  const meta = `${specimenNo(index)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)}`;
   const chip = kindChip(item.kind);
   const moving = item.loop !== null;
   const { ref, near } = useNearViewport(eager);
@@ -66,7 +67,7 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
         type="button"
         className="block w-full cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-vermilion"
         onClick={onOpen}
-        aria-label={`${label}，打开灯箱`}
+        aria-label={`${name}，${meta}，打开灯箱`}
       >
         <span
           ref={ref}
@@ -105,7 +106,10 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
             />
           )}
           {chip ? <span className="plate-kind">{chip}</span> : null}
-          <span className="plate-label">{label}</span>
+          <span className="plate-label">
+          <span className="plate-name">{name}</span>
+          <span className="plate-meta">{meta}</span>
+        </span>
         </span>
       </button>
 

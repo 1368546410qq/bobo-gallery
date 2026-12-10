@@ -1,18 +1,19 @@
 "use server";
 
 import { existsSync } from "node:fs";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSession, destroySession, getSession, type AdminSession } from "./auth";
 import { checkCredentials } from "./auth/admin";
 import { getDb } from "./db/client";
-import { auditLog, items } from "./db/schema";
+import { auditLog, comments, items, likes, nameRequests, visitors } from "./db/schema";
 import { newAuditId } from "./ids";
 import { consume } from "./ratelimit";
 import { storage } from "./storage";
 import { ipHashFromHeaders } from "./upload-guard";
+import { normalizeName } from "./visitor";
 
 type ActionState = { ok: boolean; message: string } | null;
 
@@ -257,6 +258,51 @@ export async function restoreItemAction(formData: FormData): Promise<void> {
     });
   }
   revalidateAdmin();
+}
+
+/** Staff rename: bypasses the visitor request flow, still leaves an audit line. */
+export async function adminRenameVisitorAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const session = await requireAdmin();
+  const visitorId = String(formData.get("visitorId") ?? "");
+  const name = normalizeName(String(formData.get("name") ?? ""));
+  if (name.length < 1) return { ok: false, message: "名字不能为空" };
+  const db = getDb();
+  const row = db.select().from(visitors).where(eq(visitors.id, visitorId)).get();
+  if (!row) return { ok: false, message: "找不到这个访客" };
+
+  const clash = db.select().from(visitors).where(eq(visitors.name, name)).get();
+  if (clash && clash.id !== visitorId) return { ok: false, message: "这个名字已经有人在用" };
+
+  db.update(visitors).set({ name, pendingName: null }).where(eq(visitors.id, visitorId)).run();
+  db.update(nameRequests)
+    .set({ status: "approved", decidedAt: Date.now(), decidedBy: session.username })
+    .where(and(eq(nameRequests.visitorId, visitorId), eq(nameRequests.status, "pending")))
+    .run();
+  appendAudit({
+    action: "visitor_rename",
+    actorKind: "admin",
+    detail: JSON.stringify({ by: session.username, visitorId, from: row.name, to: name }),
+  });
+  revalidateAdmin();
+  return { ok: true, message: `已改名为「${name}」` };
+}
+
+/** Removing an identity cascades to its likes and comments; the audit keeps the record. */
+export async function deleteVisitorAction(visitorId: string): Promise<ActionState> {
+  const session = await requireAdmin();
+  const db = getDb();
+  const row = db.select().from(visitors).where(eq(visitors.id, visitorId)).get();
+  if (!row) return { ok: false, message: "找不到这个访客" };
+  const likesBefore = db.select().from(likes).where(eq(likes.visitorId, visitorId)).all().length;
+  const commentsBefore = db.select().from(comments).where(eq(comments.visitorId, visitorId)).all().length;
+  db.delete(visitors).where(eq(visitors.id, visitorId)).run();
+  appendAudit({
+    action: "visitor_delete",
+    actorKind: "admin",
+    detail: JSON.stringify({ by: session.username, visitorId, name: row.name, likes: likesBefore, comments: commentsBefore }),
+  });
+  revalidateAdmin();
+  return { ok: true, message: `已删除「${row.name}」及其 ${likesBefore} 个赞、${commentsBefore} 条评论` };
 }
 
 /**

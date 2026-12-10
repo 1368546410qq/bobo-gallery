@@ -13,7 +13,8 @@ export type FeaturedProps = {
  * statement instead of a contact sheet. Moving plates keep moving here.
  */
 export function Featured({ item, onOpen }: FeaturedProps) {
-  const meta = `${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)} · 收录 ${formatDate(item.createdAt)}`;
+  const name = item.title ?? item.originalName;
+  const meta = `${specimenNo(1)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)} · 收录 ${formatDate(item.createdAt)}`;
 
   return (
     <section className="feature" aria-label="本期封面">
@@ -49,7 +50,7 @@ export function Featured({ item, onOpen }: FeaturedProps) {
           <span className="feature-scrim" aria-hidden />
           <span className="feature-caption">
             <span className="feature-kicker">本期封面 · {kindName(item.kind)}</span>
-            <span className="feature-no">{specimenNo(1)}</span>
+            <span className="feature-no">{name}</span>
             <span className="feature-meta">{meta}</span>
           </span>
         </span>

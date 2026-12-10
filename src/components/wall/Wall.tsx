@@ -7,7 +7,6 @@ import { Featured } from "./Featured";
 import { Issue } from "./Issue";
 import { Lightbox } from "./Lightbox";
 import { Plate } from "./Plate";
-import { WallIndex } from "./WallIndex";
 
 export type WallFilter = {
   tag?: string | null;
@@ -165,16 +164,6 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null }
 
   return (
     <>
-      {editorial && groups.length > 0 ? (
-        <WallIndex
-          issues={groups.map((group) => ({
-            id: issueId(group.key),
-            title: group.title,
-            count: group.entries.length,
-          }))}
-        />
-      ) : null}
-
       {cover ? <Featured item={cover} onOpen={() => setOpenIndex(0)} /> : null}
 
       {editorial ? (

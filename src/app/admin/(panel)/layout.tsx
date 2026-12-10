@@ -10,6 +10,7 @@ const NAV = [
   { href: "/admin/collections", label: "合集" },
   { href: "/admin/names", label: "改名审核" },
   { href: "/admin/comments", label: "评论" },
+  { href: "/admin/visitors", label: "访客" },
   { href: "/admin/audit", label: "审计日志" },
 ];
 

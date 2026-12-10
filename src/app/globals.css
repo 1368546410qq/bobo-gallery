@@ -131,6 +131,28 @@ body {
   white-space: nowrap;
 }
 
+/* The label chip now carries the work's name above its catalogue numbers. */
+.plate-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.plate-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--color-bone);
+}
+
+.plate-meta {
+  font-size: 9px;
+  color: var(--color-bone-dim);
+}
+
 /* Animated plates read as stills otherwise. Top-left, so the bottom label chip
    can never overlap it on narrow plates. */
 .plate-kind {

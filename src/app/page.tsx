@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/site/EmptyState";
 import { NameChip } from "@/components/site/NameChip";
 import { SearchField } from "@/components/site/SearchField";
 import { SortToggle } from "@/components/site/SortToggle";
+import { BackToTop } from "@/components/site/BackToTop";
 import { NameGate } from "@/components/social/NameGate";
 import { Wall } from "@/components/wall/Wall";
 import { wallHref } from "@/components/wall/format";
@@ -168,6 +169,8 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           empty={<EmptyState title={emptyTitle} note={emptyNote} />}
         />
       </main>
+
+      <BackToTop />
 
       {visitor ? null : <NameGate />}
 

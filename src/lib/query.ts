@@ -42,6 +42,7 @@ export type WallItem = {
   durationMs: number | null;
   blurDataUrl: string | null;
   title: string | null;
+  originalName: string;
   createdAt: number;
   uploaderName: string | null;
   thumb: string;
@@ -88,6 +89,7 @@ function searchCondition(q: string): SQL {
     .innerJoin(visitors, eq(visitors.id, items.uploaderVisitorId))
     .where(like(visitors.name, pattern));
   return or(
+    like(items.title, pattern),
     like(items.originalName, pattern),
     like(items.uploaderName, pattern),
     inArray(items.id, tagged),
@@ -243,6 +245,7 @@ function toWallItems(
       durationMs: r.durationMs,
       blurDataUrl: rich ? r.blurDataUrl : null,
       title: r.title,
+      originalName: r.originalName,
       createdAt: r.createdAt,
       uploaderName: r.uploaderVisitorId
         ? (stats.uploaderByVisitor.get(r.uploaderVisitorId) ?? r.uploaderName)
@@ -536,6 +539,39 @@ export function listCollectionsAwaitingReview(): CollectionReviewRow[] {
 
 export function countCollectionsAwaitingReview(): number {
   return getDb().select().from(collections).where(eq(collections.pendingReview, true)).all().length;
+}
+
+export type VisitorRow = {
+  id: string;
+  name: string;
+  pendingName: string | null;
+  createdAt: number;
+  lastSeenAt: number;
+  uploads: number;
+  likes: number;
+  comments: number;
+};
+
+/** Staff view of everyone who ever claimed a name, with what they left behind. */
+export function listVisitors(): VisitorRow[] {
+  const db = getDb();
+  return db
+    .select()
+    .from(visitors)
+    .orderBy(desc(visitors.createdAt))
+    .all()
+    .map((row) => {
+      return {
+        id: row.id,
+        name: row.name,
+        pendingName: row.pendingName,
+        createdAt: row.createdAt,
+        lastSeenAt: row.lastSeenAt,
+        uploads: db.select().from(items).where(eq(items.uploaderVisitorId, row.id)).all().length,
+        likes: db.select().from(likes).where(eq(likes.visitorId, row.id)).all().length,
+        comments: db.select().from(comments).where(eq(comments.visitorId, row.id)).all().length,
+      };
+    });
 }
 
 export function listPublishedCollections() {

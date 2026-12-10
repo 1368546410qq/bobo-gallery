@@ -1,13 +1,19 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { wallHref, type WallParams } from "@/components/wall/format";
 
 /**
- * Search sits inside the existing 40px rail: a hairline underline, never a box.
- * A plain GET form needs no client JS and drops the term into the URL next to tag
- * and sort, which is exactly what the RSC reads back.
+ * Search sits inside the 40px rail: a hairline underline, never a box.
+ * A plain GET form needs no client JS to submit, but the native clear button of
+ * <input type="search"> only empties the field — so clearing also navigates back
+ * to the unfiltered wall instead of leaving stale results on screen.
  */
 export function SearchField({ current }: { current: WallParams }) {
+  const router = useRouter();
   const q = current.q?.trim() ?? "";
+
   return (
     <form action="/" method="get" role="search" className="flex shrink-0 items-center gap-1.5">
       {current.tag ? <input type="hidden" name="tag" value={current.tag} /> : null}
@@ -17,10 +23,16 @@ export function SearchField({ current }: { current: WallParams }) {
         name="q"
         defaultValue={q}
         placeholder="搜索"
-        aria-label="搜索标本：标签、上传者或文件名"
+        aria-label="搜索标本：名称、标签、上传者或文件名"
         autoComplete="off"
         enterKeyHint="search"
         maxLength={40}
+        onChange={(event) => {
+          // Only act on the transition to empty while a search is active.
+          if (q && event.target.value.trim().length === 0) {
+            router.push(wallHref({ tag: current.tag, sort: current.sort }));
+          }
+        }}
         className="h-4 w-[86px] min-w-0 border-b border-hair bg-transparent px-0 py-0 font-mono-label text-[10px] tracking-[0.06em] text-bone placeholder:text-bone-dim/60 focus:border-bone-dim focus:outline-none sm:w-[132px]"
       />
       {q ? (
