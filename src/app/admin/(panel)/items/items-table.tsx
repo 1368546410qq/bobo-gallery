@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { deleteItemAction, hideItemAction, restoreItemAction, saveItemTitlesAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
 import { setCoverAction } from "../../../../lib/social-actions";
@@ -44,6 +44,18 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
   );
   const router = useRouter();
   const [saveState, setSaveState] = useState<SaveState>(null);
+  /** Which row is open in the preview overlay; null means closed. */
+  const [preview, setPreview] = useState<AdminItemView | null>(null);
+  const [previewFallback, setPreviewFallback] = useState(false);
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreview(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview]);
   const [saving, setSaving] = useState(false);
 
   function toggle(id: string) {
@@ -156,13 +168,24 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
                 />
               </td>
               <td className="px-3 py-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={adminMediaUrl(row.storageKey, row.thumbFile)}
-                  alt={row.originalName}
-                  loading="lazy"
-                  className="h-14 w-14 bg-ink object-contain"
-                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewFallback(false);
+                    setPreview(row);
+                  }}
+                  aria-label={`预览 ${row.originalName}`}
+                  title="预览"
+                  className="block cursor-zoom-in border border-transparent hover:border-bone-dim focus-visible:border-bone-dim focus-visible:outline-none"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={adminMediaUrl(row.storageKey, row.thumbFile)}
+                    alt={row.originalName}
+                    loading="lazy"
+                    className="h-14 w-14 bg-ink object-contain"
+                  />
+                </button>
               </td>
               <td className="max-w-[240px] px-3 py-2">
                 <input
@@ -265,6 +288,52 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
         </tbody>
       </table>
       </div>
+
+      {preview ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`预览 ${preview.originalName}`}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-ink/95 p-6 backdrop-blur-[2px]"
+          onClick={() => setPreview(null)}
+        >
+          {/* Admin media route: pending and hidden items never use the public one. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={adminMediaUrl(preview.storageKey, previewFallback ? "orig" : "preview.webp")}
+            alt={preview.originalName}
+            onClick={(event) => event.stopPropagation()}
+            onError={() => setPreviewFallback(true)}
+            className="max-h-[74vh] max-w-full bg-ink object-contain shadow-[0_0_0_1px_var(--color-hair)]"
+          />
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-w-3xl flex-wrap items-baseline justify-center gap-x-4 gap-y-1 font-mono-label text-[11px] text-bone-dim"
+          >
+            <span className="text-bone">{preview.title ?? preview.originalName}</span>
+            <span>{formatBytes(preview.bytes)}</span>
+            <span>{preview.id}</span>
+            <a
+              href={adminMediaUrl(preview.storageKey, "orig")}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2 hover:text-bone"
+            >
+              打开原图
+            </a>
+            <Link href={`/admin/items/${preview.id}`} className="underline underline-offset-2 hover:text-bone">
+              标签编辑
+            </Link>
+            <button
+              type="button"
+              onClick={() => setPreview(null)}
+              className="border border-hair px-2 py-0.5 hover:text-bone"
+            >
+              关闭
+            </button>
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

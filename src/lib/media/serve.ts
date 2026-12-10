@@ -1,5 +1,4 @@
 import { createReadStream, statSync } from "node:fs";
-import { Readable } from "node:stream";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { items } from "../db/schema";
@@ -37,6 +36,47 @@ function notFound(): Response {
 
 export function resolveItemByKey(key: string) {
   return getDb().select().from(items).where(eq(items.storageKey, key)).get();
+}
+
+/**
+ * Wraps a read stream for Response, and survives the client hanging up.
+ * Browsers abort image requests all the time (lazy loading, a new page, a closed tab);
+ * Readable.toWeb keeps pushing into a controller that is already closed and takes the
+ * whole server process down with an uncaught ERR_INVALID_STATE. Coping with that here —
+ * dropping late chunks and destroying the file handle on cancel — is what keeps the
+ * process alive under normal browsing.
+ */
+function fileStream(file: string, range?: { start: number; end: number }): ReadableStream<Uint8Array> {
+  const reader = range ? createReadStream(file, range) : createReadStream(file);
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      reader.on("data", (chunk) => {
+        try {
+          controller.enqueue(typeof chunk === "string" ? new TextEncoder().encode(chunk) : new Uint8Array(chunk));
+        } catch {
+          // The client is gone; stop reading instead of throwing on every chunk.
+          reader.destroy();
+        }
+      });
+      reader.on("end", () => {
+        try {
+          controller.close();
+        } catch {
+          // Already cancelled.
+        }
+      });
+      reader.on("error", (err) => {
+        try {
+          controller.error(err);
+        } catch {
+          // Already cancelled.
+        }
+      });
+    },
+    cancel() {
+      reader.destroy();
+    },
+  });
 }
 
 /** Serves one binary from the content-addressed store, with Range support for video seeking. */
@@ -90,13 +130,11 @@ export function serveMedia(input: MediaRequest): Response {
     const length = end - start + 1;
     headers.set("content-range", `bytes ${start}-${end}/${size}`);
     headers.set("content-length", String(length));
-    const stream = Readable.toWeb(createReadStream(abs, { start, end })) as ReadableStream<Uint8Array>;
-    return new Response(stream, { status: 206, headers });
+    return new Response(fileStream(abs, { start, end }), { status: 206, headers });
   }
 
   headers.set("content-length", String(size));
-  const stream = Readable.toWeb(createReadStream(abs)) as ReadableStream<Uint8Array>;
-  return new Response(stream, { status: 200, headers });
+  return new Response(fileStream(abs), { status: 200, headers });
 }
 
 export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
