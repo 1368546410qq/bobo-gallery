@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { WallItem } from "@/lib/query";
+import { plateId } from "./plate-anchor";
 import { formatDims, formatBytes, kindChip, plateSpanStyle, specimenNo } from "./format";
 
 export type PlateProps = {
@@ -62,7 +63,7 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
   const showVideo = moving && near;
 
   return (
-    <div className="plate" style={plateSpanStyle(item.width, item.height)}>
+    <div id={plateId(item.id)} className="plate" style={plateSpanStyle(item.width, item.height)}>
       <button
         type="button"
         className="block w-full cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-vermilion"

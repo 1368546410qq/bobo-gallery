@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNull, like, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, like, or, sql, type SQL } from "drizzle-orm";
+import { pinWallCover, WALL_PAGE_SIZE } from "./wall-order";
 import { getDb } from "./db/client";
 import {
   assets,
@@ -16,18 +17,24 @@ import {
   type ItemKind,
 } from "./db/schema";
 
-export type Cursor = { createdAt: number; id: string };
+export type Cursor = { createdAt: number; id: string; likeCount?: number };
 
-export const encodeCursor = (c: Cursor): string => `${c.createdAt}_${c.id}`;
+export const encodeCursor = (c: Cursor): string =>
+  `${c.createdAt}${c.likeCount === undefined ? "" : `:${c.likeCount}`}_${c.id}`;
 
 export function decodeCursor(raw: string | null | undefined): Cursor | null {
   if (!raw) return null;
   const idx = raw.indexOf("_");
   if (idx <= 0) return null;
-  const createdAt = Number(raw.slice(0, idx));
+  const [time, rank, extra] = raw.slice(0, idx).split(":");
+  if (!time || extra !== undefined) return null;
+  const createdAt = Number(time);
   const id = raw.slice(idx + 1);
   if (!Number.isFinite(createdAt) || !id) return null;
-  return { createdAt, id };
+  if (rank === undefined) return { createdAt, id };
+  const likeCount = Number(rank);
+  if (!rank || !Number.isSafeInteger(likeCount) || likeCount < 0) return null;
+  return { createdAt, id, likeCount };
 }
 
 export const mediaUrl = (key: string, file: string): string => `/media/${key}/${file}`;
@@ -56,14 +63,17 @@ export type WallItem = {
 
 export type WallSort = "new" | "likes";
 
-export type WallQuery = {
-  cursor?: Cursor | null;
-  limit?: number;
+export type WallFilters = {
   tag?: string | null;
   kind?: ItemKind | null;
   collectionSlug?: string | null;
   sort?: WallSort;
   q?: string | null;
+};
+
+export type WallQuery = WallFilters & {
+  cursor?: Cursor | null;
+  limit?: number;
   viewerId?: string | null;
 };
 
@@ -71,8 +81,16 @@ export type WallPage = { items: WallItem[]; nextCursor: string | null };
 
 type ItemRow = typeof items.$inferSelect;
 
-const LIKES_WALL_CAP = 200;
+export type WallIndexItem = {
+  id: string;
+  index: number;
+  createdAt: number;
+  name: string;
+  kind: ItemKind;
+  thumb: string;
+};
 
+const wallLikeCount = sql<number>`(select count(*) from ${likes} where ${likes.itemId} = ${items}.${sql.identifier(items.id.name)})`;
 
 /** Free-text search over the only things we actually have: tags, people, filenames. */
 function searchCondition(q: string): SQL {
@@ -97,7 +115,7 @@ function searchCondition(q: string): SQL {
   )!;
 }
 
-function publicConditions(q: WallQuery): SQL {
+function publicConditions(q: WallFilters): SQL {
   const parts: SQL[] = [eq(items.status, "approved"), isNull(items.deletedAt)];
   if (q.kind) parts.push(eq(items.kind, q.kind));
   if (q.tag) {
@@ -119,12 +137,31 @@ function publicConditions(q: WallQuery): SQL {
     parts.push(inArray(items.id, inCollection));
   }
   if (q.q && q.q.trim().length > 0) parts.push(searchCondition(q.q.trim()));
-  if (q.cursor) {
-    parts.push(
-      sql`(${items.createdAt} < ${q.cursor.createdAt} OR (${items.createdAt} = ${q.cursor.createdAt} AND ${items.id} < ${q.cursor.id}))`,
-    );
-  }
   return and(...parts)!;
+}
+
+function wallCursorCondition(q: WallQuery): SQL | undefined {
+  const cursor = q.cursor;
+  if (!cursor) return undefined;
+  if (q.sort === "likes" && cursor.likeCount !== undefined) {
+    return sql`(${wallLikeCount}, ${items.createdAt}, ${items.id}) < (${cursor.likeCount}, ${cursor.createdAt}, ${cursor.id})`;
+  }
+  return sql`(${items.createdAt}, ${items.id}) < (${cursor.createdAt}, ${cursor.id})`;
+}
+
+function wallOrder(q: WallFilters, curated = false): SQL[] {
+  if (curated) {
+    const collectionPosition = sql`(select ${collectionItems.sortIndex} from ${collectionItems}
+      inner join ${collections} on ${collections.id} = ${collectionItems.collectionId}
+      where ${collectionItems.itemId} = ${items.id} and ${collections.slug} = ${q.collectionSlug})`;
+    return [asc(collectionPosition), asc(items.id)];
+  }
+  const chronological = [desc(items.createdAt), desc(items.id)];
+  return q.sort === "likes" ? [desc(wallLikeCount), ...chronological] : chronological;
+}
+
+function itemThumb(storageKey: string, thumbKey: string | null | undefined): string {
+  return mediaUrl(storageKey, thumbKey || "orig");
 }
 
 function loadAssetMap(rows: { id: string }[]): Map<string, Map<AssetRole, string>> {
@@ -250,7 +287,7 @@ function toWallItems(
       uploaderName: r.uploaderVisitorId
         ? (stats.uploaderByVisitor.get(r.uploaderVisitorId) ?? r.uploaderName)
         : r.uploaderName,
-      thumb: thumbKey ? mediaUrl(r.storageKey, thumbKey) : mediaUrl(r.storageKey, "orig"),
+      thumb: itemThumb(r.storageKey, thumbKey),
       preview: previewKey ? mediaUrl(r.storageKey, previewKey) : null,
       loop: loopKey ? mediaUrl(r.storageKey, loopKey) : null,
       likeCount: stats.likeCount.get(r.id) ?? 0,
@@ -261,85 +298,28 @@ function toWallItems(
   });
 }
 
-function paginate(rows: ItemRow[], limit: number, viewerId: string | null | undefined): WallPage {
-  const mapped = toWallItems(rows, loadAssetMap(rows), loadSocialStats(rows, viewerId));
-  return { items: mapped, nextCursor: null };
-}
-
-const COLLECTION_WALL_CAP = 300;
-
-/**
- * Curated order for a published collection: collectionItems.sortIndex, not the clock.
- * Returns every member at once (collections are hand-curated sets, so there is no cursor).
- */
+/** Published collection members follow the curator's order. */
 export function listCollectionWall(slug: string, viewerId?: string | null): WallPage {
-  const db = getDb();
-  const collection = db
-    .select()
-    .from(collections)
-    .where(and(eq(collections.slug, slug), eq(collections.isPublished, true)))
-    .get();
-  if (!collection) return { items: [], nextCursor: null };
-
-  const orderedIds = db
-    .select({ itemId: collectionItems.itemId })
-    .from(collectionItems)
-    .where(eq(collectionItems.collectionId, collection.id))
-    .orderBy(collectionItems.sortIndex)
-    .limit(COLLECTION_WALL_CAP)
-    .all()
-    .map((row) => row.itemId);
-  if (orderedIds.length === 0) return { items: [], nextCursor: null };
-
-  const found = db
-    .select()
-    .from(items)
-    .where(
-      and(
-        inArray(items.id, orderedIds),
-        eq(items.status, "approved"),
-        isNull(items.deletedAt),
-      ),
-    )
-    .all();
-  const byId = new Map(found.map((row) => [row.id, row]));
-  const orderedRows = orderedIds
-    .map((id) => byId.get(id))
-    .filter((row): row is ItemRow => row !== undefined);
-
-  return paginate(orderedRows, COLLECTION_WALL_CAP, viewerId);
+  const filters = { collectionSlug: slug };
+  const rows = getDb().select().from(items)
+    .where(publicConditions(filters)).orderBy(...wallOrder(filters, true)).all();
+  // SQLite limits the number of bound parameters in the lookup queries.
+  const wallItems: WallItem[] = [];
+  for (let offset = 0; offset < rows.length; offset += 300) {
+    const batch = rows.slice(offset, offset + 300);
+    wallItems.push(...toWallItems(batch, loadAssetMap(batch), loadSocialStats(batch, viewerId)));
+  }
+  return { items: wallItems, nextCursor: null };
 }
 
-/** Newest-first cursor pagination, or a most-liked leaderboard when sort=likes. */
+/** Cursor pagination in newest-first or most-liked order. */
 export function listWall(q: WallQuery = {}): WallPage {
   const limit = Math.min(Math.max(q.limit ?? 48, 1), 96);
-  const db = getDb();
-
-  if (q.sort === "likes") {
-    const ranked = db
-      .select({ id: items.id, total: sql<number>`count(${likes.visitorId})` })
-      .from(items)
-      .leftJoin(likes, eq(likes.itemId, items.id))
-      .where(publicConditions(q))
-      .groupBy(items.id)
-      .orderBy(desc(sql`count(${likes.visitorId})`), desc(items.createdAt), desc(items.id))
-      .limit(Math.min(limit, LIKES_WALL_CAP))
-      .all();
-    const ids = ranked.map((row) => row.id);
-    if (ids.length === 0) return { items: [], nextCursor: null };
-    const found = db.select().from(items).where(inArray(items.id, ids)).all();
-    const byId = new Map(found.map((row) => [row.id, row]));
-    const ordered = ids.map((id) => byId.get(id)).filter((row): row is ItemRow => row !== undefined);
-    return paginate(ordered, limit, q.viewerId);
-  }
-
-  const rows = db
-    .select()
-    .from(items)
-    .where(publicConditions(q))
-    .orderBy(desc(items.createdAt), desc(items.id))
-    .limit(limit + 1)
-    .all();
+  const rows = getDb().select({
+    ...getTableColumns(items),
+    rank: q.sort === "likes" ? wallLikeCount : sql<null>`null`,
+  }).from(items).where(and(publicConditions(q), wallCursorCondition(q)))
+    .orderBy(...wallOrder(q)).limit(limit + 1).all();
 
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -347,8 +327,41 @@ export function listWall(q: WallQuery = {}): WallPage {
   const last = pageRows.at(-1);
   return {
     items: mapped,
-    nextCursor: hasMore && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
+    nextCursor: hasMore && last
+      ? encodeCursor({ createdAt: last.createdAt, id: last.id, ...(last.rank !== null ? { likeCount: last.rank } : {}) })
+      : null,
   };
+}
+
+export function resolveHomeCoverId(filters: WallFilters, firstPage: { id: string }[]): string | null {
+  if (filters.collectionSlug) return null;
+  const coverId = getCoverItemId();
+  if (!coverId) return null;
+  // Only the default home view pulls in a cover that is outside the first page.
+  const unfilteredNewest = !filters.tag && !filters.q?.trim() && filters.sort !== "likes" && !filters.kind;
+  return unfilteredNewest || firstPage.some(({ id }) => id === coverId) ? coverId : null;
+}
+
+export function listWallIndex(filters: WallFilters = {}): WallIndexItem[] {
+  const fields = {
+    id: items.id,
+    createdAt: items.createdAt,
+    name: sql<string>`coalesce(${items.title}, ${items.originalName})`,
+    kind: items.kind,
+    storageKey: items.storageKey,
+    thumbKey: sql<string | null>`(select ${assets.key} from ${assets}
+      where ${assets.itemId} = ${items}.${sql.identifier(items.id.name)} and ${assets.role} = 'thumb'
+      order by assets.rowid desc limit 1)`,
+  };
+  const { collectionSlug, tag, q, sort, kind } = filters;
+  // A standalone collection has its own curated order. Combined filters use the API wall order.
+  const curated = Boolean(collectionSlug && !tag && !q?.trim() && sort !== "likes" && !kind);
+  const rows = getDb().select(fields).from(items)
+    .where(publicConditions(filters)).orderBy(...wallOrder(filters, curated)).all();
+  const coverId = resolveHomeCoverId(filters, rows.slice(0, WALL_PAGE_SIZE));
+  return pinWallCover(rows, coverId).map(({ id, createdAt, name, kind, storageKey, thumbKey }, position) => ({
+    id, index: position + 1, createdAt, name, kind, thumb: itemThumb(storageKey, thumbKey),
+  }));
 }
 
 export function countPublicItems(): number {

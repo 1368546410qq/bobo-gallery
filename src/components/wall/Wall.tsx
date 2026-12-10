@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toggleLikeAction } from "@/lib/social-actions";
 import type { WallItem, WallPage, WallSort } from "@/lib/query";
+import { pinWallCover, WALL_PAGE_SIZE } from "@/lib/wall-order";
+import { plateId, revealPlate } from "./plate-anchor";
 import { Featured } from "./Featured";
 import { Issue } from "./Issue";
 import { Lightbox } from "./Lightbox";
@@ -27,9 +29,18 @@ export type WallProps = {
   layout?: "grid" | "issues";
   /** Admin-chosen cover; ignored when it is not inside the current filter. */
   coverId?: string | null;
+  children?: ReactNode;
 };
 
-const PAGE_SIZE = 24;
+type JumpOptions = { issueId?: string; onArrive?: () => void };
+type Destination = JumpOptions & { itemId: string };
+
+export const WallContext = createContext<{
+  jumpTo: (itemId: string, options?: JumpOptions) => Promise<boolean>;
+  loadedItems: readonly WallItem[];
+  featuredId: string | null;
+} | null>(null);
+
 const EAGER_PLATES = 8;
 const NOTICE_MS = 4000;
 
@@ -40,6 +51,7 @@ const issueId = (key: string): string => `issue-${key}`;
 /** Archive dates are Beijing time, matching formatDate, so grouping never shifts by host TZ. */
 function groupByMonth(items: WallItem[], offset: number): IssueGroup[] {
   const groups: IssueGroup[] = [];
+  const seenMonths = new Set<string>();
   for (let position = 0; position < items.length; position += 1) {
     const item = items[position]!;
     const date = new Date(item.createdAt + 8 * 3600 * 1000);
@@ -49,61 +61,145 @@ function groupByMonth(items: WallItem[], offset: number): IssueGroup[] {
     const title = `${year} 年 ${month} 月`;
     const index = offset + position + 1;
     const last = groups.at(-1);
-    if (last && last.key === key) last.entries.push({ item, index });
-    else groups.push({ key, title, entries: [{ item, index }] });
+    if (last?.title === title) {
+      last.entries.push({ item, index });
+    } else {
+      // Ranked walls can return to a month after a different one.
+      groups.push({ key: seenMonths.has(key) ? `${key}-${index}` : key, title, entries: [{ item, index }] });
+      seenMonths.add(key);
+    }
   }
   return groups;
 }
 
-export function Wall({ initial, filter, empty, layout = "grid", coverId = null }: WallProps) {
+export function Wall({ initial, filter, empty, layout = "grid", coverId = null, children }: WallProps) {
   const [items, setItems] = useState<WallItem[]>(initial.items);
   const [exhausted, setExhausted] = useState<boolean>(initial.nextCursor === null);
   const [loading, setLoading] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [destination, setDestination] = useState<Destination | null>(null);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const cursorRef = useRef<string | null>(initial.nextCursor);
-  const inFlightRef = useRef(false);
+  const inFlightRef = useRef<Promise<boolean> | null>(null);
+  const loadedIdsRef = useRef(new Set(initial.items.map(({ id }) => id)));
+  const seenCursorsRef = useRef(new Set(initial.nextCursor ? [initial.nextCursor] : []));
+  const jumpRef = useRef<Destination | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
-  const loadMore = useCallback(async () => {
+  const loadMore = useCallback((): Promise<boolean> => {
+    if (inFlightRef.current) return inFlightRef.current;
     const cursor = cursorRef.current;
-    if (!cursor || inFlightRef.current) return;
-    inFlightRef.current = true;
+    if (!cursor) return Promise.resolve(false);
+
     setLoading(true);
     setFailed(false);
-    try {
-      const query = new URLSearchParams({ cursor, limit: String(PAGE_SIZE) });
-      if (filter?.tag) query.set("tag", filter.tag);
-      if (filter?.q) query.set("q", filter.q);
-      if (filter?.sort) query.set("sort", filter.sort);
-      if (filter?.collectionSlug) query.set("collection", filter.collectionSlug);
-      const response = await fetch(`/api/items?${query.toString()}`);
-      if (!response.ok) throw new Error(`wall request failed: ${response.status}`);
-      const page = (await response.json()) as WallPage;
-      setItems((previous) => [...previous, ...page.items]);
-      cursorRef.current = page.nextCursor;
-      setExhausted(page.nextCursor === null);
-    } catch {
-      setFailed(true);
-    } finally {
-      inFlightRef.current = false;
-      setLoading(false);
-    }
+    const request = (async () => {
+      try {
+        const query = new URLSearchParams({ cursor, limit: String(WALL_PAGE_SIZE) });
+        if (filter?.tag) query.set("tag", filter.tag);
+        if (filter?.q) query.set("q", filter.q);
+        if (filter?.sort) query.set("sort", filter.sort);
+        if (filter?.collectionSlug) query.set("collection", filter.collectionSlug);
+        const response = await fetch(`/api/items?${query.toString()}`);
+        if (!response.ok) throw new Error(`wall request failed: ${response.status}`);
+        const page = (await response.json()) as WallPage;
+        const additions = page.items.filter(({ id }) => {
+          if (loadedIdsRef.current.has(id)) return false;
+          loadedIdsRef.current.add(id);
+          return true;
+        });
+        if (additions.length) setItems((previous) => [...previous, ...additions]);
+        // A repeated cursor cannot make further progress even if the server says it can.
+        const next = page.nextCursor;
+        cursorRef.current = next && !seenCursorsRef.current.has(next) ? next : null;
+        if (cursorRef.current) seenCursorsRef.current.add(cursorRef.current);
+        setExhausted(cursorRef.current === null);
+        return true;
+      } catch {
+        setFailed(true);
+        return false;
+      } finally {
+        inFlightRef.current = null;
+        setLoading(false);
+      }
+    })();
+    inFlightRef.current = request;
+    return request;
   }, [filter?.tag, filter?.q, filter?.sort, filter?.collectionSlug]);
+
+  const jumpTo = useCallback(async (itemId: string, options?: JumpOptions) => {
+    if (!itemId) return false;
+    if (jumpRef.current?.itemId === itemId && jumpRef.current.issueId === options?.issueId) {
+      if (options?.onArrive) jumpRef.current.onArrive = options.onArrive;
+      return true;
+    }
+    const request = { itemId, ...options };
+    jumpRef.current = request;
+    setDestination(null);
+    setLocating(!loadedIdsRef.current.has(itemId));
+    try {
+      while (jumpRef.current === request && !loadedIdsRef.current.has(itemId) && cursorRef.current) {
+        if (!(await loadMore())) break;
+      }
+      if (jumpRef.current !== request || !loadedIdsRef.current.has(itemId)) return false;
+      setDestination(request);
+      return true;
+    } finally {
+      if (jumpRef.current === request) {
+        jumpRef.current = null;
+        setLocating(false);
+      }
+    }
+  }, [loadMore]);
+  const editorial = layout === "issues";
+  // A hand-picked cover leads the wall; the remaining entries retain query order.
+  const ordered = useMemo(() => editorial ? pinWallCover(items, coverId) : items, [editorial, items, coverId]);
+  const cover = editorial ? (ordered[0] ?? null) : null;
+  const featuredId = cover?.id ?? null;
+  const context = useMemo(() => ({ jumpTo, loadedItems: ordered, featuredId }), [jumpTo, ordered, featuredId]);
+
+  useEffect(() => {
+    const jumpFromHash = () => {
+      let anchor: string;
+      try {
+        anchor = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        return;
+      }
+      if (anchor.startsWith("plate-")) void jumpTo(anchor.slice("plate-".length));
+    };
+    jumpFromHash();
+    window.addEventListener("hashchange", jumpFromHash);
+    return () => {
+      jumpRef.current = null;
+      window.removeEventListener("hashchange", jumpFromHash);
+    };
+  }, [jumpTo]);
+
+  useEffect(() => {
+    if (!destination) return;
+    const anchor = destination.issueId ?? plateId(destination.itemId);
+    const element = document.getElementById(anchor);
+    if (!element) return;
+    const hash = `#${encodeURIComponent(anchor)}`;
+    if (window.location.hash !== hash) window.history.replaceState(null, "", hash);
+    return revealPlate(element, destination.onArrive, Boolean(destination.issueId));
+  }, [destination]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel || exhausted || failed) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+        if (!jumpRef.current && entries.some((entry) => entry.isIntersecting)) void loadMore();
       },
       { rootMargin: "900px 0px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [loadMore, exhausted, failed]);
+  }, [loadMore, exhausted, failed, locating]);
 
   useEffect(() => {
     if (!notice) return;
@@ -146,24 +242,15 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null }
   );
 
   if (items.length === 0) {
-    return <>{empty}</>;
+    return <WallContext.Provider value={context}>{children}{empty}</WallContext.Provider>;
   }
 
-  const editorial = layout === "issues";
-  // A hand-picked cover leads the wall; everything else keeps its chronological order.
-  const ordered =
-    editorial && coverId
-      ? (() => {
-          const chosen = items.find((item) => item.id === coverId);
-          return chosen ? [chosen, ...items.filter((item) => item.id !== coverId)] : items;
-        })()
-      : items;
-  const cover = editorial ? (ordered[0] ?? null) : null;
   const rest = cover ? ordered.slice(1) : ordered;
   const groups = editorial ? groupByMonth(rest, cover ? 1 : 0) : [];
 
   return (
-    <>
+    <WallContext.Provider value={context}>
+      {children}
       {cover ? <Featured item={cover} onOpen={() => setOpenIndex(0)} /> : null}
 
       {editorial ? (
@@ -206,7 +293,7 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null }
               重试
             </button>
           </>
-        ) : loading ? (
+        ) : loading || locating ? (
           <span>正在取件…</span>
         ) : exhausted ? (
           <span>已到柜底 · 共 {items.length} 件</span>
@@ -227,6 +314,6 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null }
       {openIndex !== null ? (
         <Lightbox items={ordered} index={openIndex} onClose={closeViewer} onIndexChange={setOpenIndex} />
       ) : null}
-    </>
+    </WallContext.Provider>
   );
 }

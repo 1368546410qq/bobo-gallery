@@ -61,6 +61,7 @@ export default async function CollectionPage({ params }: PageProps) {
 
       <main className="mx-auto max-w-[1500px] px-3 pb-4 pt-3 sm:px-6 sm:pt-5">
         <Wall
+          key={wanted}
           initial={wall}
           filter={{ collectionSlug: slug }}
           empty={

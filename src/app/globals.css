@@ -60,6 +60,12 @@ body {
   .wall-grid { --wall-cols: 4; }
 }
 
+/* The 40px TopBar plus its hairline border and a little breathing room. */
+.plate,
+.feature {
+  scroll-margin-top: 56px;
+}
+
 .plate {
   position: relative;
   display: block;
@@ -530,4 +536,309 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+/* Home-only collection index. The fixed rail borrows the desktop gutter. */
+.catalog-index {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .home-gallery-main {
+    padding-left: max(24px, calc(68px - max(0px, (100% - 1500px) / 2)));
+  }
+
+  .catalog-index {
+    display: block;
+    position: fixed;
+    inset: 48px auto 8px 0;
+    z-index: 35;
+    width: 56px;
+    color: var(--color-bone-dim);
+    background: var(--color-ink);
+    border-right: 1px solid var(--color-hair);
+    transition: width 150ms ease;
+  }
+
+  .catalog-index[data-expanded="true"] {
+    width: 200px;
+    box-shadow: 8px 0 24px rgb(0 0 0 / 35%);
+  }
+}
+
+.catalog-index-scroll {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-hair) transparent;
+  padding: 9px 5px 9px 7px;
+}
+
+.catalog-index-group + .catalog-index-group {
+  margin-top: 9px;
+}
+
+.catalog-month,
+.catalog-tick {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  text-align: left;
+  cursor: pointer;
+}
+
+.catalog-month {
+  gap: 3px;
+  padding: 2px 1px 3px;
+  font: 10px/1.4 var(--font-mono-label);
+  white-space: nowrap;
+}
+
+.catalog-month[data-current="true"],
+.catalog-month:hover {
+  color: var(--color-bone);
+}
+
+.catalog-count {
+  font-size: 8px;
+  opacity: 0.8;
+}
+
+.catalog-index[data-expanded="false"] .catalog-month:has(.catalog-count) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.catalog-tick {
+  height: 5px;
+  color: var(--color-bone-dim);
+}
+
+.catalog-tick[data-loaded="false"] {
+  color: color-mix(in srgb, var(--color-bone-dim) 43%, var(--color-ink));
+}
+
+.catalog-tick[aria-current],
+.catalog-tick:hover {
+  color: var(--color-vermilion);
+}
+
+.catalog-tick-mark {
+  display: flex;
+  flex: 0 0 24px;
+  align-items: center;
+  gap: 3px;
+  padding-left: 1px;
+}
+
+.catalog-tick-mark > span {
+  width: 10px;
+  height: 2px;
+  background: currentColor;
+}
+
+.catalog-tick[aria-current] .catalog-tick-mark > span {
+  width: 16px;
+}
+
+.catalog-tick-mark > i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.catalog-tick-name {
+  display: none;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-bone-dim);
+  font: 11px/1.3 var(--font-mono-label);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.catalog-index[data-expanded="true"] .catalog-tick { height: 18px; }
+.catalog-index[data-expanded="true"] .catalog-tick-name { display: block; }
+.catalog-tick[aria-current] .catalog-tick-name,
+.catalog-tick:hover .catalog-tick-name { color: var(--color-bone); }
+
+.catalog-month:focus-visible,
+.catalog-tick:focus-visible,
+.catalog-drawer button:focus-visible,
+.catalog-drawer-trigger:focus-visible,
+.index-retry:focus-visible {
+  outline: 1px solid var(--color-vermilion);
+  outline-offset: -1px;
+}
+
+.catalog-index-status {
+  padding: 6px 1px;
+  color: var(--color-bone-dim);
+  font: 10px/1.5 var(--font-mono-label);
+}
+
+.index-retry {
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.catalog-preview {
+  position: fixed;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 134px;
+  padding: 6px;
+  pointer-events: none;
+  border: 1px solid var(--color-hair);
+  background: var(--color-ink);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  font-family: var(--font-mono-label);
+}
+
+.catalog-preview img {
+  width: 96px;
+  height: 72px;
+  object-fit: contain;
+  object-position: left center;
+  background: var(--color-ink-2);
+}
+
+@supports (anchor-name: --index-preview) and (left: anchor(right)) and (position-try-fallbacks: --catalog-preview-above) {
+  .catalog-index [data-anchor="true"] { anchor-name: --index-preview; }
+  .catalog-preview {
+    position-anchor: --index-preview;
+    top: max(48px, calc(anchor(center) - 52px));
+    left: calc(anchor(right) + 8px);
+    position-try-fallbacks: --catalog-preview-above;
+  }
+}
+
+@position-try --catalog-preview-above {
+  top: auto;
+  bottom: max(8px, anchor(top));
+}
+
+.catalog-drawer-trigger,
+.catalog-drawer-head button {
+  cursor: pointer;
+  min-height: 40px;
+  min-width: 44px;
+  border: 1px solid var(--color-hair);
+  background: var(--color-ink);
+  color: var(--color-bone-dim);
+  padding-inline: 10px;
+  font: 11px/1 var(--font-mono-label);
+}
+
+.catalog-drawer-trigger:hover,
+.catalog-drawer-head button:hover {
+  border-color: var(--color-bone-dim);
+  color: var(--color-bone);
+}
+
+/* The existing name prompt also occupies the lower right on first visit. */
+@media (max-width: 1023px) {
+  .gallery-float {
+    z-index: 61;
+    bottom: max(42px, env(safe-area-inset-bottom));
+  }
+  .home-gallery:has(aside[aria-label="给自己起个名字"]) .gallery-float {
+    bottom: max(130px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 1024px) {
+  .catalog-drawer-trigger { display: none; }
+}
+
+body:has(.catalog-drawer[open]) {
+  overflow: hidden;
+}
+
+.catalog-drawer {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 640px);
+  max-width: 100%;
+  max-height: 76dvh;
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-hair);
+  background: var(--color-ink);
+  color: var(--color-bone);
+}
+
+.catalog-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.catalog-drawer::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.catalog-drawer-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-hair);
+}
+
+.catalog-drawer-head h2 {
+  font-family: var(--font-serif-cn);
+  font-size: 15px;
+  letter-spacing: .12em;
+}
+
+.catalog-drawer-body {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+}
+
+.catalog-drawer-group + .catalog-drawer-group { margin-top: 16px; }
+.catalog-drawer-group h3 {
+  margin-bottom: 7px;
+  color: var(--color-bone-dim);
+  font: 11px/1.4 var(--font-mono-label);
+}
+
+.catalog-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.catalog-drawer-grid button {
+  position: relative;
+  aspect-ratio: 1;
+  cursor: pointer;
+  border: 1px solid var(--color-hair);
+  background: var(--color-ink-2);
+}
+
+.catalog-drawer-grid button[aria-current] { border-color: var(--color-vermilion); }
+.catalog-drawer-grid img { width: 100%; height: 100%; object-fit: cover; }
+.catalog-drawer-grid span {
+  position: absolute;
+  inset: 0 auto auto 0;
+  padding: 3px 4px;
+  color: var(--color-bone);
+  background: var(--color-ink);
+  font: 9px/1 var(--font-mono-label);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catalog-index { transition: none; }
 }

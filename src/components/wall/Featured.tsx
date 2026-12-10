@@ -1,6 +1,7 @@
 "use client";
 
 import type { WallItem } from "@/lib/query";
+import { plateId } from "./plate-anchor";
 import { formatBytes, formatDate, formatDims, kindName, specimenNo } from "./format";
 
 export type FeaturedProps = {
@@ -17,7 +18,7 @@ export function Featured({ item, onOpen }: FeaturedProps) {
   const meta = `${specimenNo(1)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)} · 收录 ${formatDate(item.createdAt)}`;
 
   return (
-    <section className="feature" aria-label="本期封面">
+    <section id={plateId(item.id)} className="feature" aria-label="本期封面">
       <button type="button" className="feature-hit" onClick={onOpen} aria-label={`${specimenNo(1)}，打开灯箱`}>
         <span
           className="feature-media"

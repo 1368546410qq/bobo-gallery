@@ -2,20 +2,21 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import {
   countPublicItems,
-  getCoverItemId,
   getItemDetail,
   listPublicTags,
   listPublishedCollections,
   listWall,
+  resolveHomeCoverId,
   type WallSort,
 } from "@/lib/query";
 import { getVisitor } from "@/lib/visitor";
+import { WALL_PAGE_SIZE } from "@/lib/wall-order";
 import { BarSep, TopBar } from "@/components/site/TopBar";
 import { EmptyState } from "@/components/site/EmptyState";
 import { NameChip } from "@/components/site/NameChip";
 import { SearchField } from "@/components/site/SearchField";
 import { SortToggle } from "@/components/site/SortToggle";
-import { BackToTop } from "@/components/site/BackToTop";
+import { GalleryIndex } from "@/components/wall/GalleryIndex";
 import { NameGate } from "@/components/social/NameGate";
 import { Wall } from "@/components/wall/Wall";
 import { wallHref } from "@/components/wall/format";
@@ -44,10 +45,11 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // The viewer's own id is what turns a like count into "you liked this".
   const visitor = await getVisitor();
   const viewerId = visitor?.id ?? null;
-  let wall = listWall({ limit: 24, tag, q, sort, viewerId });
+  const filters = { tag, q, sort };
+  let wall = listWall({ limit: WALL_PAGE_SIZE, ...filters, viewerId });
   // The hand-picked cover may be older than the first page, so pin it in explicitly.
-  const coverId = getCoverItemId();
-  if (coverId && !tag && !q && sort === "new" && !wall.items.some((item) => item.id === coverId)) {
+  const coverId = resolveHomeCoverId(filters, wall.items);
+  if (coverId && !wall.items.some((item) => item.id === coverId)) {
     const pinned = getItemDetail(coverId, viewerId);
     if (pinned) wall = { ...wall, items: [pinned, ...wall.items] };
   }
@@ -69,7 +71,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       : "第一批标本正在校对与审核，通过之后会自己出现在这面墙上。";
 
   return (
-    <div className="min-h-dvh">
+    <div className="home-gallery min-h-dvh">
       <TopBar>
         <Link href="/" className="shrink-0 font-serif text-[13px] tracking-[0.18em] text-bone">
           波波陈列室
@@ -160,17 +162,18 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         ) : null}
       </TopBar>
 
-      <main className="mx-auto max-w-[1500px] px-3 pb-4 pt-3 sm:px-6 sm:pt-5">
+      <main className="home-gallery-main mx-auto max-w-[1500px] px-3 pb-4 pt-3 sm:px-6 sm:pt-5">
         <Wall
+          key={wallHref(filters)}
           initial={wall}
           layout="issues"
           coverId={coverId}
-          filter={{ tag, q, sort }}
+          filter={filters}
           empty={<EmptyState title={emptyTitle} note={emptyNote} />}
-        />
+        >
+          <GalleryIndex {...filters} />
+        </Wall>
       </main>
-
-      <BackToTop />
 
       {visitor ? null : <NameGate />}
 
