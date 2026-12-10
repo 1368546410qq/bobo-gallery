@@ -3,9 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toggleLikeAction } from "@/lib/social-actions";
 import type { WallItem, WallPage, WallSort } from "@/lib/query";
-import { Coverflow } from "@/components/views/Coverflow";
-import { PolaroidBoard } from "@/components/views/PolaroidBoard";
-import { Stage } from "@/components/stage/Stage";
+import { Featured } from "./Featured";
 import { Issue } from "./Issue";
 import { Lightbox } from "./Lightbox";
 import { Plate } from "./Plate";
@@ -29,8 +27,6 @@ export type WallProps = {
   layout?: "grid" | "issues";
   /** Admin-chosen cover; ignored when it is not inside the current filter. */
   coverId?: string | null;
-  /** Which exhibit surface leads the page. */
-  view?: "focus" | "coverflow" | "polaroid";
 };
 
 const PAGE_SIZE = 24;
@@ -59,8 +55,7 @@ function groupByMonth(items: WallItem[], offset: number): IssueGroup[] {
   return groups;
 }
 
-export function Wall({ initial, filter, empty, layout = "grid", coverId = null, view = "focus" }: WallProps) {
-  const [activeIndex, setActiveIndex] = useState(0);
+export function Wall({ initial, filter, empty, layout = "grid", coverId = null }: WallProps) {
   const [items, setItems] = useState<WallItem[]>(initial.items);
   const [exhausted, setExhausted] = useState<boolean>(initial.nextCursor === null);
   const [loading, setLoading] = useState(false);
@@ -169,25 +164,9 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null, 
 
   return (
     <>
-      {view === "focus" ? (
-        <Stage
-          items={ordered}
-          activeIndex={activeIndex}
-          onSelect={setActiveIndex}
-          onOpen={setOpenIndex}
-        />
-      ) : view === "coverflow" ? (
-        <Coverflow
-          items={ordered}
-          activeIndex={activeIndex}
-          onSelect={setActiveIndex}
-          onOpen={setOpenIndex}
-        />
-      ) : (
-        <PolaroidBoard items={ordered} onOpen={setOpenIndex} />
-      )}
+      {cover ? <Featured item={cover} onOpen={() => setOpenIndex(0)} /> : null}
 
-      {editorial && view === "focus" ? (
+      {editorial ? (
         groups.map((group) => (
           <Issue
             key={group.key}
@@ -200,9 +179,7 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null, 
             onLike={toggleLike}
           />
         ))
-      ) : null}
-
-      {!editorial && view === "focus" ? (
+      ) : (
         <div className="wall-frame">
           <div className="wall-grid">
             {ordered.map((item, position) => (
@@ -217,7 +194,7 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null, 
             ))}
           </div>
         </div>
-      ) : null}
+      )}
 
       <div ref={sentinelRef} aria-hidden className="h-px w-full" />
 
