@@ -217,10 +217,16 @@ function loadSocialStats(rows: ItemRow[], viewerId: string | null | undefined): 
   return { likeCount, likedByMe, commentCount, tags: tagMap, uploaderByVisitor };
 }
 
+/**
+ * `rich` is only true for the detail view. Wall pages ship hundreds of items, and the
+ * inline blur placeholders plus tag lists dominate the gzipped payload on a relayed
+ * link — so the list view drops them and lets the CSS background stand in.
+ */
 function toWallItems(
   rows: ItemRow[],
   byItem: Map<string, Map<AssetRole, string>>,
   stats: SocialStats,
+  rich = false,
 ): WallItem[] {
   return rows.map((r) => {
     const roles = byItem.get(r.id);
@@ -235,7 +241,7 @@ function toWallItems(
       height: r.height,
       bytes: r.bytes,
       durationMs: r.durationMs,
-      blurDataUrl: r.blurDataUrl,
+      blurDataUrl: rich ? r.blurDataUrl : null,
       title: r.title,
       createdAt: r.createdAt,
       uploaderName: r.uploaderVisitorId
@@ -247,7 +253,7 @@ function toWallItems(
       likeCount: stats.likeCount.get(r.id) ?? 0,
       likedByMe: stats.likedByMe.has(r.id),
       commentCount: stats.commentCount.get(r.id) ?? 0,
-      tagList: stats.tags.get(r.id) ?? [],
+      tagList: rich ? (stats.tags.get(r.id) ?? []) : [],
     };
   });
 }
@@ -355,7 +361,7 @@ export type ItemDetail = WallItem & {
 export function getItemDetail(id: string, viewerId?: string | null): ItemDetail | null {
   const row = getDb().select().from(items).where(eq(items.id, id)).get();
   if (!row || row.status !== "approved" || row.deletedAt !== null) return null;
-  const [item] = toWallItems([row], loadAssetMap([row]), loadSocialStats([row], viewerId));
+  const [item] = toWallItems([row], loadAssetMap([row]), loadSocialStats([row], viewerId), true);
   if (!item) return null;
   return { ...item, originalName: row.originalName, ext: row.ext };
 }

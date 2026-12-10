@@ -43,7 +43,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // The viewer's own id is what turns a like count into "you liked this".
   const visitor = await getVisitor();
   const viewerId = visitor?.id ?? null;
-  let wall = listWall({ limit: 48, tag, q, sort, viewerId });
+  let wall = listWall({ limit: 24, tag, q, sort, viewerId });
   // The hand-picked cover may be older than the first page, so pin it in explicitly.
   const coverId = getCoverItemId();
   if (coverId && !tag && !q && sort === "new" && !wall.items.some((item) => item.id === coverId)) {
