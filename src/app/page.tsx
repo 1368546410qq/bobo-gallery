@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
+import type { WallMode } from "@/components/wall/format";
 import {
   countPublicItems,
   getCoverItemId,
@@ -15,6 +16,7 @@ import { EmptyState } from "@/components/site/EmptyState";
 import { NameChip } from "@/components/site/NameChip";
 import { SearchField } from "@/components/site/SearchField";
 import { SortToggle } from "@/components/site/SortToggle";
+import { ViewSwitcher } from "@/components/site/ViewSwitcher";
 import { BackToTop } from "@/components/site/BackToTop";
 import { NameGate } from "@/components/social/NameGate";
 import { Wall } from "@/components/wall/Wall";
@@ -26,6 +28,7 @@ type SearchParams = Promise<{
   tag?: string | string[] | undefined;
   q?: string | string[] | undefined;
   sort?: string | string[] | undefined;
+  mode?: string | string[] | undefined;
 }>;
 
 function firstValue(value: string | string[] | undefined): string | null {
@@ -39,6 +42,8 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const parsedQ = firstValue(params.q)?.trim() ?? "";
   const q = parsedQ.length > 0 ? parsedQ : null;
   const sort: WallSort = firstValue(params.sort) === "likes" ? "likes" : "new";
+  const modeParam = firstValue(params.mode);
+  const mode: WallMode = modeParam === "coverflow" || modeParam === "polaroid" ? modeParam : "focus";
 
   const session = await getSession();
   // The viewer's own id is what turns a like count into "you liked this".
@@ -55,7 +60,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const collections = listPublishedCollections();
   const total = countPublicItems();
   const activeTag = tag ? (tags.find((entry) => entry.slug === tag) ?? null) : null;
-  const view = { q, tag, sort };
+  const view = { q, tag, sort, mode };
 
   const emptyTitle = q
     ? `没有「${q}」这一格`
@@ -89,6 +94,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         <BarSep />
         <SearchField current={view} />
         <SortToggle current={view} />
+        <ViewSwitcher current={view} />
         <BarSep />
         <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
 
@@ -164,6 +170,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         <Wall
           initial={wall}
           layout="issues"
+          view={mode}
           coverId={coverId}
           filter={{ tag, q, sort }}
           empty={<EmptyState title={emptyTitle} note={emptyNote} />}

@@ -80,18 +80,21 @@ export function formatDate(timestamp: number): string {
 }
 
 /** The three knobs the public wall keeps in the query string. */
-export type WallParams = { q?: string | null; tag?: string | null; sort?: "new" | "likes" };
+export type WallParams = { q?: string | null; tag?: string | null; sort?: "new" | "likes"; mode?: WallMode };
 
 /**
  * Every wall control is a link, so the view state has to survive the round trip:
  * search, tag and sort are carried forward together, defaults omitted.
  */
+export type WallMode = "focus" | "coverflow" | "polaroid";
+
 export function wallHref(params: WallParams): string {
   const search = new URLSearchParams();
   const q = params.q?.trim();
   if (q) search.set("q", q);
   if (params.tag) search.set("tag", params.tag);
   if (params.sort === "likes") search.set("sort", "likes");
+  if (params.mode && params.mode !== "focus") search.set("mode", params.mode);
   const query = search.toString();
   return query ? `/?${query}` : "/";
 }
