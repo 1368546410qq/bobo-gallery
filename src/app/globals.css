@@ -106,8 +106,27 @@ body {
   object-fit: cover;
 }
 
-.plate:hover .plate-media {
-  box-shadow: inset 0 0 0 1px #3f3931;
+.plate-loop,
+.plate-center {
+  position: absolute;
+  pointer-events: none;
+}
+
+.plate-loop {
+  inset: 0;
+  visibility: hidden;
+}
+
+.plate-loop[data-playing="true"] {
+  visibility: visible;
+}
+
+/* Observe a single point near the center, not the edge of a tall plate. */
+.plate-center {
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
 }
 
 .plate:focus-visible {
@@ -166,12 +185,63 @@ body {
   left: 0;
 }
 
-.plate:hover .plate-label,
-.plate:hover .plate-kind {
-  color: var(--color-bone);
+@supports (animation-timeline: view()) and (animation-range: entry 0% entry 40%) {
+  @media (prefers-reduced-motion: no-preference) {
+    .plate {
+      animation: plate-enter linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
+
+    @keyframes plate-enter {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
 }
 
-/* ---------- Lightbox: the only motion in the wall (180ms scale + fade) ---------- */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .plate-media {
+    overflow: hidden;
+  }
+
+  .plate:hover .plate-media {
+    box-shadow: inset 0 0 0 1px #3f3931;
+  }
+
+  .issue-grid .plate {
+    transition: filter 200ms ease;
+  }
+
+  .issue-grid:has(.plate:hover) .plate:not(:hover) {
+    filter: brightness(0.7);
+  }
+
+  .plate-img,
+  .plate-label {
+    transition: transform 200ms ease;
+  }
+
+  .plate:hover .plate-img {
+    transform: scale(1.02);
+  }
+
+  .plate-label {
+    transform: translateY(100%);
+  }
+
+  .plate:hover .plate-label,
+  .plate:has(:focus-visible) .plate-label {
+    transform: translateY(0);
+  }
+
+  .plate:hover .plate-label,
+  .plate:hover .plate-kind {
+    color: var(--color-bone);
+  }
+}
+
+/* ---------- Lightbox: 180ms scale + fade ---------- */
 .lb-overlay {
   position: fixed;
   inset: 0;
@@ -417,6 +487,7 @@ body {
 }
 
 .issue {
+  container-type: inline-size;
   margin-top: 44px;
 }
 
@@ -468,70 +539,57 @@ body {
 .issue-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: var(--issue-rows-2);
   gap: 16px 10px;
-  align-items: start;
 }
 
-@media (min-width: 768px) {
+/* Explicit grid lines keep the computed bands intact without dense backfilling. */
+.issue-cell {
+  grid-column: var(--issue-column-2);
+  grid-row: var(--issue-row-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+@media (min-width: 640px) {
   .issue-grid {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 34px 22px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: var(--issue-rows-6);
+    gap: 24px 16px;
+  }
+  .issue-cell {
+    grid-column: var(--issue-column-6);
+    grid-row: var(--issue-row-6);
   }
 }
 
-/* Inside a 期展 the cell grid owns the geometry, so the justified-track rules stand down. */
+@media (min-width: 1024px) {
+  .issue-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: var(--issue-rows-12);
+    gap: 34px 22px;
+  }
+  .issue-cell {
+    grid-column: var(--issue-column-12);
+    grid-row: var(--issue-row-12);
+  }
+}
+
+/* In an editorial issue the grid owns the box; Plate still renders in cell mode. */
 .issue-cell .plate {
   grid-row: auto;
   padding: 0;
 }
 
-/* Fixed ratios per weight keep every row optically level; the work itself is shown
-   uncropped in the lightbox and on its detail page. */
+.issue-cell .plate,
+.issue-cell .plate > button:first-child,
 .issue-cell .plate-media {
   height: 100%;
 }
 
 .issue-cell .plate-img {
   object-fit: cover;
-}
-
-.w-a .plate-media,
-.w-b .plate-media {
-  aspect-ratio: 4 / 3;
-}
-
-.w-c .plate-media,
-.w-d .plate-media,
-.w-e .plate-media {
-  aspect-ratio: 1 / 1;
-}
-
-@media (min-width: 768px) {
-  .w-a .plate-media { aspect-ratio: 5 / 4; }
-  .w-b .plate-media { aspect-ratio: 5 / 4; }
-  .w-c .plate-media, .w-d .plate-media, .w-e .plate-media { aspect-ratio: 3 / 4; }
-}
-
-.w-a {
-  grid-column: span 2;
-}
-
-.w-b {
-  grid-column: span 2;
-}
-
-.w-c,
-.w-d,
-.w-e {
-  grid-column: span 1;
-}
-
-@media (min-width: 768px) {
-  .w-a { grid-column: span 7; }
-  .w-b { grid-column: span 5; }
-  .w-c { grid-column: span 4; }
-  .w-d { grid-column: span 4; }
-  .w-e { grid-column: span 4; }
+  object-position: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -254,10 +254,11 @@ export function Wall({ initial, filter, empty, layout = "grid", coverId = null, 
       {cover ? <Featured item={cover} onOpen={() => setOpenIndex(0)} /> : null}
 
       {editorial ? (
-        groups.map((group) => (
+        groups.map((group, issueIndex) => (
           <Issue
             key={group.key}
             id={issueId(group.key)}
+            issueIndex={issueIndex}
             title={group.title}
             note={`${group.entries.length} 件`}
             entries={group.entries}

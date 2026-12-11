@@ -1,6 +1,8 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import type { WallItem } from "@/lib/query";
+import { layoutIssue } from "./layout";
 import { Plate } from "./Plate";
 
 export type IssueEntry = { item: WallItem; index: number };
@@ -11,19 +13,29 @@ export type IssueProps = {
   title: string;
   note: string;
   entries: IssueEntry[];
+  issueIndex: number;
   eagerUntil: number;
   onOpen: (globalIndex: number) => void;
   onLike: (itemId: string) => void;
 };
 
-/** Weight cycle that makes a 12-column row add up: 7+5, then 4+4+4. */
-const WEIGHTS = ["a", "b", "c", "d", "e"] as const;
+const COLUMN_COUNTS = [2, 6, 12] as const;
 
-/**
- * One 期展: a dated heading, then works laid out on a repeating rhythm
- * (one large, one medium, three small) instead of an even field of equal tiles.
- */
-export function Issue({ id, title, note, entries, eagerUntil, onOpen, onLike }: IssueProps) {
+/** Apply each breakpoint's geometry without changing the order of the plates. */
+export function Issue({ id, title, note, entries, issueIndex, eagerUntil, onOpen, onLike }: IssueProps) {
+  const works = entries.map(({ item }) => item);
+  const layouts = COLUMN_COUNTS.map((columns) => ({ columns, ...layoutIssue(works, issueIndex, columns) }));
+  const gridStyle: Record<string, string> = {};
+  const cellStyles: Record<string, string>[] = entries.map(() => ({}));
+
+  for (const { columns, cells, rowSizes } of layouts) {
+    gridStyle[`--issue-rows-${columns}`] = rowSizes.map((size) => `${(size * 100).toFixed(3)}cqw`).join(" ");
+    cells.forEach(({ column, row, colSpan, rowSpan }, index) => {
+      cellStyles[index]![`--issue-column-${columns}`] = `${column} / span ${colSpan}`;
+      cellStyles[index]![`--issue-row-${columns}`] = `${row} / span ${rowSpan}`;
+    });
+  }
+
   return (
     <section id={id} className="issue scroll-mt-14" aria-label={title}>
       <header className="issue-head">
@@ -32,9 +44,9 @@ export function Issue({ id, title, note, entries, eagerUntil, onOpen, onLike }: 
         <span className="issue-note">{note}</span>
       </header>
 
-      <div className="issue-grid">
+      <div className="issue-grid" style={gridStyle as CSSProperties}>
         {entries.map(({ item, index }, position) => (
-          <div key={item.id} className={`issue-cell w-${WEIGHTS[position % WEIGHTS.length]}`}>
+          <div key={item.id} className="issue-cell" style={cellStyles[position] as CSSProperties}>
             <Plate
               item={item}
               index={index}

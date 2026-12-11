@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { WallItem } from "@/lib/query";
 import { plateId } from "./plate-anchor";
+import { usePlatePlayback } from "./use-plate-playback";
 import { formatDims, formatBytes, kindChip, plateSpanStyle, specimenNo } from "./format";
 
 export type PlateProps = {
@@ -22,11 +23,7 @@ export type PlateProps = {
   fit?: "natural" | "cell";
 };
 
-/**
- * A moving plate mounts its loop only when it comes near the viewport.
- * Animated GIFs must move on the wall, not only in the lightbox — but 29 of them
- * all loading at once would blow the byte budget, so the loop is attached on approach.
- */
+/** Attach the loop source only once a moving plate approaches the viewport. */
 function useNearViewport(enabled: boolean) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [near, setNear] = useState(enabled);
@@ -58,12 +55,18 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
   const name = item.title ?? item.originalName;
   const meta = `${specimenNo(index)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)}`;
   const chip = kindChip(item.kind);
-  const moving = item.loop !== null;
-  const { ref, near } = useNearViewport(eager);
-  const showVideo = moving && near;
+  const { loop } = item;
+  const { ref, near } = useNearViewport(eager || !loop);
+  const { videoRef, centerRef, setMouseInside } = usePlatePlayback(loop, near);
 
   return (
-    <div id={plateId(item.id)} className="plate" style={plateSpanStyle(item.width, item.height)}>
+    <div
+      id={plateId(item.id)}
+      className="plate"
+      style={plateSpanStyle(item.width, item.height)}
+      onPointerEnter={loop ? (event) => { if (event.pointerType === "mouse") setMouseInside(true); } : undefined}
+      onPointerLeave={loop ? (event) => { if (event.pointerType === "mouse") setMouseInside(false); } : undefined}
+    >
       <button
         type="button"
         className="block w-full cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-vermilion"
@@ -78,39 +81,41 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
             backgroundImage: item.blurDataUrl ? `url("${item.blurDataUrl}")` : undefined,
           }}
         >
-          {showVideo ? (
-            <video
-              className="plate-img"
-              src={item.loop ?? undefined}
-              poster={item.thumb}
-              width={item.width}
-              height={item.height}
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload={eager ? "auto" : "metadata"}
-              aria-hidden
-            />
-          ) : (
-            /* Stills and not-yet-near moving plates both use the derived thumb. */
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              className="plate-img"
-              src={item.thumb}
-              alt=""
-              width={item.width}
-              height={item.height}
-              loading={eager ? "eager" : "lazy"}
-              decoding="async"
-              fetchPriority={eager ? "high" : "auto"}
-            />
-          )}
+          {/* The thumb stays visible until playback starts and returns when paused. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="plate-img"
+            src={item.thumb}
+            alt=""
+            width={item.width}
+            height={item.height}
+            loading={eager ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={eager ? "high" : "auto"}
+          />
+          {loop && near ? (
+            <>
+              <span ref={centerRef} className="plate-center" aria-hidden />
+              <video
+                ref={videoRef}
+                className="plate-img plate-loop"
+                src={loop}
+                poster={item.thumb}
+                width={item.width}
+                height={item.height}
+                muted
+                loop
+                playsInline
+                preload="none"
+                aria-hidden
+              />
+            </>
+          ) : null}
           {chip ? <span className="plate-kind">{chip}</span> : null}
           <span className="plate-label">
-          <span className="plate-name">{name}</span>
-          <span className="plate-meta">{meta}</span>
-        </span>
+            <span className="plate-name">{name}</span>
+            <span className="plate-meta">{meta}</span>
+          </span>
         </span>
       </button>
 
