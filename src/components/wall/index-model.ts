@@ -4,12 +4,13 @@ import { formatDate } from "./format";
 export type IndexGroup = { key: string; label: string; items: WallIndexItem[] };
 export type PlateBox = { id: string; index: number; top: number; bottom: number; left: number; right: number };
 
-export function groupIndexByMonth(entries: WallIndexItem[], featuredId: string | null): IndexGroup[] {
+export function groupIndexByMonth(entries: WallIndexItem[], coverIds: readonly string[]): IndexGroup[] {
   const months = new Map<string, IndexGroup>();
-  let feature: IndexGroup | undefined;
+  const covers = new Set(coverIds);
+  const feature: IndexGroup = { key: "cover", label: covers.size > 1 ? "开幕展" : "封面", items: [] };
   for (const item of entries) {
-    if (item.id === featuredId) {
-      feature = { key: "cover", label: "封面", items: [item] };
+    if (covers.has(item.id)) {
+      feature.items.push(item);
       continue;
     }
     const key = formatDate(item.createdAt).slice(0, 7);
@@ -17,7 +18,7 @@ export function groupIndexByMonth(entries: WallIndexItem[], featuredId: string |
     if (group) group.items.push(item);
     else months.set(key, { key, label: key.slice(2).replace("-", "."), items: [item] });
   }
-  return feature ? [feature, ...months.values()] : [...months.values()];
+  return feature.items.length ? [feature, ...months.values()] : [...months.values()];
 }
 
 export function nearestIndexItem(boxes: Iterable<PlateBox>, viewport: { top: number; bottom: number; width: number }) {

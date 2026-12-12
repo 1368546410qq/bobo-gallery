@@ -224,3 +224,16 @@ export const settings = sqliteTable("settings", {
   value: text("value").notNull(),
 });
 
+export const gameScores = sqliteTable("game_scores", {
+  id: text("id").primaryKey(),
+  game: text("game").notNull(),
+  visitorId: text("visitor_id").notNull().references(() => visitors.id, { onDelete: "cascade" }),
+  score: integer("score").notNull(),
+  setHash: text("set_hash").notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  createdAt: integer("created_at").notNull(),
+}, (t) => [
+  index("game_scores_best_idx").on(t.game, t.visitorId, t.score, t.createdAt, t.id),
+  index("game_scores_visitor_idx").on(t.visitorId, t.createdAt),
+]);
+

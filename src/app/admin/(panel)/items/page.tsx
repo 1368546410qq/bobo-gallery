@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ITEM_KINDS, ITEM_STATUSES, type ItemKind, type ItemStatus } from "../../../../lib/db/schema";
-import { getCoverItemId } from "../../../../lib/query";
+import { listHomeCovers } from "../../../../lib/query";
 import { ADMIN_PAGE_SIZE, countAdminItems, listAdminItems } from "../../_lib/admin-data";
 import { STATUS_LABEL } from "../../_lib/format";
 import { requireAdminPage } from "../../_lib/session";
+import { OpeningExhibitionEditor } from "./opening-exhibition-editor";
 import { ItemsTable } from "./items-table";
 
 export const metadata: Metadata = { title: "全部条目" };
@@ -46,6 +47,7 @@ export default async function AdminItemsPage({
   const pageCount = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE));
   const requested = Number(params.page ?? "1");
   const page = Math.min(pageCount, Math.max(1, Number.isFinite(requested) ? Math.trunc(requested) : 1));
+  const covers = listHomeCovers({}).map(({ id, title, originalName, thumb }) => ({ id, name: title ?? originalName, thumb }));
   const rows = listAdminItems({ status, kind, page });
   const from = total === 0 ? 0 : (page - 1) * ADMIN_PAGE_SIZE + 1;
   const to = (page - 1) * ADMIN_PAGE_SIZE + rows.length;
@@ -83,7 +85,8 @@ export default async function AdminItemsPage({
         ))}
       </div>
 
-      <ItemsTable rows={rows} coverId={getCoverItemId()} />
+      <OpeningExhibitionEditor initial={covers} />
+      <ItemsTable rows={rows} coverIds={covers.map(({ id }) => id)} />
 
       {pageCount > 1 ? (
         <nav aria-label="分页" className="flex items-center gap-3 font-mono-label text-[11px] text-bone-dim">

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, getTableColumns, inArray, isNull, like, or, sql, type SQL } from "drizzle-orm";
-import { pinWallCover, WALL_PAGE_SIZE } from "./wall-order";
+import { MAX_HOME_COVERS, pinWallCovers, WALL_PAGE_SIZE } from "./wall-order";
 import { getDb } from "./db/client";
 import {
   assets,
@@ -193,13 +193,40 @@ type SocialStats = {
   uploaderByVisitor: Map<string, string>;
 };
 
+function loadItemTags(ids: string[]) {
+  const tagMap = new Map<string, { name: string; slug: string }[]>();
+  if (!ids.length) return tagMap;
+  for (const row of getDb()
+    .select({ itemId: itemTags.itemId, name: tags.name, slug: tags.slug })
+    .from(itemTags)
+    .innerJoin(tags, eq(tags.id, itemTags.tagId))
+    .where(inArray(itemTags.itemId, ids))
+    .all()) {
+    const list = tagMap.get(row.itemId) ?? [];
+    list.push({ name: row.name, slug: row.slug });
+    tagMap.set(row.itemId, list);
+  }
+
+  return tagMap;
+}
+
+export type ReaderMetadata = Pick<WallItem, "id" | "blurDataUrl" | "tagList">;
+
+export function listReaderMetadata(ids: string[]): ReaderMetadata[] {
+  if (!ids.length) return [];
+  const rows = getDb().select({ id: items.id, blurDataUrl: items.blurDataUrl }).from(items)
+    .where(and(publicConditions({}), inArray(items.id, ids))).all();
+  const tagsByItem = loadItemTags(rows.map(({ id }) => id));
+  return rows.map((row) => ({ ...row, tagList: tagsByItem.get(row.id) ?? [] }));
+}
+
 function loadSocialStats(rows: ItemRow[], viewerId: string | null | undefined): SocialStats {
   const db = getDb();
   const ids = rows.map((r) => r.id);
   const likeCount = new Map<string, number>();
   const likedByMe = new Set<string>();
   const commentCount = new Map<string, number>();
-  const tagMap = new Map<string, { name: string; slug: string }[]>();
+  const tagMap = loadItemTags(ids);
   const uploaderByVisitor = new Map<string, string>();
   if (ids.length === 0) return { likeCount, likedByMe, commentCount, tags: tagMap, uploaderByVisitor };
 
@@ -229,17 +256,6 @@ function loadSocialStats(rows: ItemRow[], viewerId: string | null | undefined): 
     .groupBy(comments.itemId)
     .all()) {
     commentCount.set(row.itemId, Number(row.total));
-  }
-
-  for (const row of db
-    .select({ itemId: itemTags.itemId, name: tags.name, slug: tags.slug })
-    .from(itemTags)
-    .innerJoin(tags, eq(tags.id, itemTags.tagId))
-    .where(inArray(itemTags.itemId, ids))
-    .all()) {
-    const list = tagMap.get(row.itemId) ?? [];
-    list.push({ name: row.name, slug: row.slug });
-    tagMap.set(row.itemId, list);
   }
 
   const visitorIds = [...new Set(rows.map((r) => r.uploaderVisitorId).filter((v): v is string => Boolean(v)))];
@@ -280,7 +296,7 @@ function toWallItems(
       height: r.height,
       bytes: r.bytes,
       durationMs: r.durationMs,
-      blurDataUrl: rich ? r.blurDataUrl : null,
+      blurDataUrl: r.blurDataUrl,
       title: r.title,
       originalName: r.originalName,
       createdAt: r.createdAt,
@@ -333,35 +349,79 @@ export function listWall(q: WallQuery = {}): WallPage {
   };
 }
 
-export function resolveHomeCoverId(filters: WallFilters, firstPage: { id: string }[]): string | null {
-  if (filters.collectionSlug) return null;
-  const coverId = getCoverItemId();
-  if (!coverId) return null;
-  // Only the default home view pulls in a cover that is outside the first page.
-  const unfilteredNewest = !filters.tag && !filters.q?.trim() && filters.sort !== "likes" && !filters.kind;
-  return unfilteredNewest || firstPage.some(({ id }) => id === coverId) ? coverId : null;
+/** All matching opening works are available on the first wall render, regardless of their page. */
+export function listHomeCovers(filters: WallFilters, viewerId?: string | null): WallItem[] {
+  if (filters.collectionSlug) return [];
+  const ids = readConfiguredCoverIds();
+  if (!ids.length) return [];
+  const rows = getDb().select().from(items)
+    .where(and(publicConditions(filters), inArray(items.id, ids))).all();
+  const ordered = pinWallCovers(rows, ids);
+  return toWallItems(ordered, loadAssetMap(ordered), loadSocialStats(ordered, viewerId), true);
 }
 
-export function listWallIndex(filters: WallFilters = {}): WallIndexItem[] {
-  const fields = {
+const indexAssetKey = (role: AssetRole) => sql<string | null>`(select ${assets.key} from ${assets}
+  where ${assets.itemId} = ${items}.${sql.identifier(items.id.name)} and ${assets.role} = ${role}
+  order by assets.rowid desc limit 1)`;
+
+const wallIndexFields = {
     id: items.id,
     createdAt: items.createdAt,
     name: sql<string>`coalesce(${items.title}, ${items.originalName})`,
     kind: items.kind,
     storageKey: items.storageKey,
-    thumbKey: sql<string | null>`(select ${assets.key} from ${assets}
-      where ${assets.itemId} = ${items}.${sql.identifier(items.id.name)} and ${assets.role} = 'thumb'
-      order by assets.rowid desc limit 1)`,
-  };
+    thumbKey: indexAssetKey("thumb"),
+};
+
+export function listWallIndex(filters: WallFilters = {}): WallIndexItem[] {
   const { collectionSlug, tag, q, sort, kind } = filters;
   // A standalone collection has its own curated order. Combined filters use the API wall order.
   const curated = Boolean(collectionSlug && !tag && !q?.trim() && sort !== "likes" && !kind);
-  const rows = getDb().select(fields).from(items)
+  const rows = getDb().select(wallIndexFields).from(items)
     .where(publicConditions(filters)).orderBy(...wallOrder(filters, curated)).all();
-  const coverId = resolveHomeCoverId(filters, rows.slice(0, WALL_PAGE_SIZE));
-  return pinWallCover(rows, coverId).map(({ id, createdAt, name, kind, storageKey, thumbKey }, position) => ({
+  const coverIds = collectionSlug ? [] : readConfiguredCoverIds();
+  return pinWallCovers(rows, coverIds).map(({ id, createdAt, name, kind, storageKey, thumbKey }, position) => ({
     id, index: position + 1, createdAt, name, kind, thumb: itemThumb(storageKey, thumbKey),
   }));
+}
+
+export type PickerItem = Pick<WallIndexItem, "id" | "name"> & {
+  thumb: string | null;
+  still: string | null;
+  likeCount: number;
+};
+
+/** Picker ranking intentionally does not pin covers. Never fall back to a moving original. */
+export function listPickerItems(filters: WallFilters = {}): PickerItem[] {
+  const { id, name, kind, storageKey, thumbKey } = wallIndexFields;
+  return getDb().select({ id, name, kind, storageKey, thumbKey,
+    previewKey: indexAssetKey("preview"), posterKey: indexAssetKey("poster"), likeCount: wallLikeCount,
+  }).from(items).where(publicConditions(filters)).orderBy(...wallOrder(filters)).all()
+    .map((row) => {
+      const still = row.kind === "image" ? row.previewKey || row.thumbKey || "orig" : row.posterKey || row.thumbKey;
+      return { id: row.id, name: row.name, likeCount: row.likeCount,
+        still: still ? mediaUrl(row.storageKey, still) : null,
+        thumb: row.thumbKey ? mediaUrl(row.storageKey, row.thumbKey) : still ? mediaUrl(row.storageKey, still) : null,
+      };
+    });
+}
+
+export function arePublicItems(ids: string[]): boolean {
+  return ids.length > 0 && getDb().select({ id: items.id }).from(items)
+    .where(and(publicConditions({}), inArray(items.id, ids))).all().length === ids.length;
+}
+
+/** Canvas requests full media once, while the ordinary index keeps its small payload. */
+export function listCanvasItems(filters: WallFilters = {}, viewerId?: string | null): WallItem[] {
+  const curated = Boolean(filters.collectionSlug && !filters.tag && !filters.q?.trim() && filters.sort !== "likes" && !filters.kind);
+  const rows = getDb().select().from(items).where(publicConditions(filters)).orderBy(...wallOrder(filters, curated)).all();
+  const ordered = pinWallCovers(rows, filters.collectionSlug ? [] : readConfiguredCoverIds());
+  const result: WallItem[] = [];
+  for (let offset = 0; offset < ordered.length; offset += 300) {
+    const batch = ordered.slice(offset, offset + 300);
+    result.push(...toWallItems(batch, loadAssetMap(batch), loadSocialStats(batch, viewerId), true));
+  }
+  return result;
 }
 
 export function countPublicItems(): number {
@@ -400,11 +460,35 @@ export function listComments(itemId: string): CommentRow[] {
 }
 
 export const COVER_SETTING_KEY = "cover_item_id";
+export const HOME_COVERS_SETTING_KEY = "home_cover_item_ids";
 
-/** A hand-picked cover wins; otherwise the newest approved item leads the wall. */
-export function getCoverItemId(): string | null {
-  const row = getDb().select().from(settings).where(eq(settings.key, COVER_SETTING_KEY)).get();
-  return row?.value ?? null;
+function readConfiguredCoverIds(): string[] {
+  const db = getDb();
+  const value = db.select({ value: settings.value }).from(settings)
+    .where(eq(settings.key, HOME_COVERS_SETTING_KEY)).get()?.value.trim();
+  if (!value) {
+    const legacy = db.select({ value: settings.value }).from(settings)
+      .where(eq(settings.key, COVER_SETTING_KEY)).get()?.value;
+    return legacy ? [legacy] : [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((id): id is string => typeof id === "string" && id.length > 0))]
+      .slice(0, MAX_HOME_COVERS);
+  } catch {
+    return [];
+  }
+}
+
+/** An explicit [] disables the show; unpublished or deleted entries never become covers. */
+export function getCoverItemIds(): string[] {
+  const ids = readConfiguredCoverIds();
+  if (!ids.length) return [];
+  const rows = getDb().select({ id: items.id }).from(items)
+    .where(and(publicConditions({}), inArray(items.id, ids))).all();
+  const publicIds = new Set(rows.map(({ id }) => id));
+  return ids.filter((id) => publicIds.has(id));
 }
 
 export function listPublicTags(): { name: string; slug: string; count: number }[] {

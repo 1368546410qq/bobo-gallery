@@ -1,15 +1,17 @@
 "use server";
 
 import { existsSync } from "node:fs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSession, destroySession, getSession, type AdminSession } from "./auth";
 import { checkCredentials } from "./auth/admin";
 import { getDb } from "./db/client";
-import { auditLog, comments, items, likes, nameRequests, visitors } from "./db/schema";
+import { auditLog, comments, gameScores, items, likes, nameRequests, settings, visitors } from "./db/schema";
 import { newAuditId } from "./ids";
+import { getCoverItemIds, HOME_COVERS_SETTING_KEY } from "./query";
+import { MAX_HOME_COVERS } from "./wall-order";
 import { consume } from "./ratelimit";
 import { storage } from "./storage";
 import { ipHashFromHeaders } from "./upload-guard";
@@ -287,6 +289,27 @@ export async function adminRenameVisitorAction(_prev: ActionState, formData: For
   return { ok: true, message: `已改名为「${name}」` };
 }
 
+export async function deleteGameScoreAction(formData: FormData): Promise<void> {
+  const session = await requireAdmin();
+  const visitorId = String(formData.get("visitorId") ?? "");
+  const scoreId = String(formData.get("scoreId") ?? "");
+  if (!/^vis_[a-z0-9]{12}$/.test(visitorId) || !/^[a-f0-9-]{36}$/.test(scoreId)) return;
+  const { ipHash, ua } = await clientMeta();
+  getDb().transaction((db) => {
+    const [row] = db.delete(gameScores)
+      .where(and(eq(gameScores.id, scoreId), eq(gameScores.visitorId, visitorId))).returning().all();
+    if (!row) return;
+    db.insert(auditLog).values({
+      id: newAuditId(), action: "game_score_deleted", actorKind: "admin", ipHash, ua, createdAt: Date.now(),
+      detail: JSON.stringify({ by: session.username, visitorId, scoreId, game: row.game, score: row.score }),
+    }).run();
+  });
+  revalidatePath(`/admin/visitors/${visitorId}/scores`);
+  revalidatePath("/admin/audit");
+  revalidatePath("/play");
+  revalidatePath("/play/[game]", "page");
+}
+
 /** Removing an identity cascades to its likes and comments; the audit keeps the record. */
 export async function deleteVisitorAction(visitorId: string): Promise<ActionState> {
   const session = await requireAdmin();
@@ -372,4 +395,31 @@ export async function deleteItemAction(formData: FormData): Promise<void> {
     });
   }
   revalidateAdmin();
+}
+export async function saveHomeCoversAction(ids: string[]): Promise<NonNullable<ActionState>> {
+  const session = await requireAdmin();
+  if (!Array.isArray(ids) || ids.length > MAX_HOME_COVERS ||
+      ids.some((id) => typeof id !== "string" || !id || id.length > 128) || new Set(ids).size !== ids.length) {
+    return { ok: false, message: "开幕展最多收录 6 件，作品不可重复" };
+  }
+  const { ipHash, ua } = await clientMeta();
+  const saved = getDb().transaction((tx) => {
+    if (ids.length) {
+      const valid = tx.select({ id: items.id }).from(items)
+        .where(and(inArray(items.id, ids), eq(items.status, "approved"), isNull(items.deletedAt))).all();
+      if (valid.length !== ids.length) return false;
+    }
+    const previous = getCoverItemIds();
+    const value = JSON.stringify(ids);
+    tx.insert(settings).values({ key: HOME_COVERS_SETTING_KEY, value })
+      .onConflictDoUpdate({ target: settings.key, set: { value } }).run();
+    tx.insert(auditLog).values({
+      id: newAuditId(), action: "home_covers_updated", actorKind: "admin",
+      ipHash, ua, detail: JSON.stringify({ by: session.username, previous, ids }), createdAt: Date.now(),
+    }).run();
+    return true;
+  });
+  if (!saved) return { ok: false, message: "有作品已下架，请移除后重试" };
+  revalidateAdmin();
+  return { ok: true, message: "开幕展已保存" };
 }

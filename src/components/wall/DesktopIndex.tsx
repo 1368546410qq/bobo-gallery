@@ -167,7 +167,7 @@ export function DesktopIndex({ groups, ordered, loaded, currentId, choose, statu
                 className="catalog-month"
                 data-current={isActive}
                 data-anchor={preview?.anchor.id === labelId(group.key)}
-                aria-label={group.key === "cover" ? "封面" : `${group.key}，${group.items.length} 件`}
+                aria-label={group.key === "cover" ? group.label : `${group.key}，${group.items.length} 件`}
                 onClick={() => choose(first.id, group.key === "cover" ? undefined : `issue-${group.key}`)}
               >
                 {group.label}{!hasTicks && <span className="catalog-count">{group.items.length}</span>}

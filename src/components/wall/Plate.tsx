@@ -5,6 +5,7 @@ import type { WallItem } from "@/lib/query";
 import { plateId } from "./plate-anchor";
 import { usePlatePlayback } from "./use-plate-playback";
 import { formatDims, formatBytes, kindChip, plateSpanStyle, specimenNo } from "./format";
+import { ArtworkImage } from "./ArtworkImage";
 
 export type PlateProps = {
   item: WallItem;
@@ -24,7 +25,7 @@ export type PlateProps = {
 };
 
 /** Attach the loop source only once a moving plate approaches the viewport. */
-function useNearViewport(enabled: boolean) {
+export function useNearViewport(enabled: boolean) {
   const ref = useRef<HTMLSpanElement | null>(null);
   const [near, setNear] = useState(enabled);
   useEffect(() => {
@@ -83,7 +84,8 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
         >
           {/* The thumb stays visible until playback starts and returns when paused. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <ArtworkImage blurDataUrl={item.blurDataUrl}
+            data-item-media={item.id}
             className="plate-img"
             src={item.thumb}
             alt=""
@@ -98,6 +100,7 @@ export function Plate({ item, index, eager, onOpen, onLike, fit = "natural" }: P
               <span ref={centerRef} className="plate-center" aria-hidden />
               <video
                 ref={videoRef}
+                data-item-media={item.id}
                 className="plate-img plate-loop"
                 src={loop}
                 poster={item.thumb}

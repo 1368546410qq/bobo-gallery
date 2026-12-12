@@ -1,9 +1,10 @@
+import { eq } from "drizzle-orm";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "./db/schema";
-import { COVER_SETTING_KEY, decodeCursor, listCollectionWall, listWall, listWallIndex, type WallQuery } from "./query";
+import { COVER_SETTING_KEY, HOME_COVERS_SETTING_KEY, arePublicItems, decodeCursor, getCoverItemIds, listHomeCovers, listPickerItems, listReaderMetadata, listCollectionWall, listWall, listWallIndex, listCanvasItems, type WallQuery } from "./query";
 
 const { items, assets, likes, visitors, tags, itemTags, collections, collectionItems, settings } = schema;
 const { database } = vi.hoisted(() => ({ database: { current: null as unknown } }));
@@ -58,6 +59,16 @@ afterAll(() => sqlite.close());
 
 const ids = (entries: { id: string }[]) => entries.map(({ id }) => id);
 
+it("returns only public stills for the picker and ranks by likes without pinning covers", () => {
+  expect(listPickerItems({ sort: "likes" })[0]).toEqual({
+    id: "a", name: "精选舞步", thumb: "/media/key-a/thumb.webp", still: "/media/key-a/thumb.webp", likeCount: 1,
+  });
+  expect(ids(listPickerItems({ tag: "move", q: "当前访客" }))).toEqual(["b"]);
+  expect(arePublicItems(["a", "b"])).toBe(true);
+  expect(arePublicItems(["a", "deleted"])).toBe(false);
+  expect(arePublicItems(["pending"])).toBe(false);
+});
+
 function pagedIds(filters: WallQuery, limit = 3): string[] {
   const result: string[] = [];
   let cursor = null;
@@ -83,15 +94,15 @@ describe("listWallIndex", () => {
     expect(ids(listWallIndex({ tag: "move" }))).toEqual(["b", "a"]);
     expect(ids(listWallIndex({ tag: "move", q: "  精选  " }))).toEqual(["a"]);
     expect(ids(listWallIndex({ tag: "move", q: "当前访客" }))).toEqual(["b"]);
-    expect(ids(listWallIndex({ tag: "portrait" }))).toEqual([...ids(filler), "cover"]);
+    expect(ids(listWallIndex({ tag: "portrait" }))).toEqual(["cover", ...ids(filler)]);
     expect(ids(listWallIndex({ q: "cover" }))).toEqual(["cover"]);
     expect(listWallIndex({ tag: "unknown" })).toEqual([]);
   });
 
   it("matches ranked pagination, including cursor boundaries and chronological tie breaks", () => {
     const ranked = listWallIndex({ sort: "likes" });
-    expect(ids(ranked)).toEqual(["a", "b", ...ids(filler), "cover"]);
-    expect(ids(ranked)).toEqual(pagedIds({ sort: "likes" }, 1));
+    expect(ids(ranked)).toEqual(["cover", "a", "b", ...ids(filler)]);
+    expect(ids(ranked).slice(1)).toEqual(pagedIds({ sort: "likes" }, 1).filter((id) => id !== "cover"));
     expect(ids(listWallIndex({ sort: "likes", tag: "move" }))).toEqual(["a", "b"]);
   });
 
@@ -102,8 +113,7 @@ describe("listWallIndex", () => {
     expect(listWallIndex({ collectionSlug: "private" })).toEqual([]);
   });
 
-  it("uses the same first-page cover rule for filtered or ranked home walls", () => {
-    // In a narrowed view the cover is pinned only if it was in that view's first page.
+  it("uses the same matching-cover rule for filtered or ranked home walls", () => {
     db.update(settings).set({ value: "a" }).run();
     try {
       expect(ids(listWallIndex({ tag: "move", sort: "new" }))).toEqual(["a", "b"]);
@@ -115,5 +125,62 @@ describe("listWallIndex", () => {
     } finally {
       db.update(settings).set({ value: "cover" }).run();
     }
+  });
+});
+
+
+describe("opening exhibition", () => {
+  function configured(value: string, run: () => void) {
+    db.insert(settings).values({ key: HOME_COVERS_SETTING_KEY, value }).run();
+    try { run(); } finally { db.delete(settings).where(eq(settings.key, HOME_COVERS_SETTING_KEY)).run(); }
+  }
+
+  it("pins selected public works in saved order before any regular page, without duplicates", () => {
+    configured(JSON.stringify(["b", "cover", "deleted", "pending", "missing", "b", "a"]), () => {
+      expect(getCoverItemIds()).toEqual(["b", "cover", "a"]);
+      expect(ids(listHomeCovers({}))).toEqual(["b", "cover", "a"]);
+      expect(ids(listWallIndex({ sort: "likes" }))).toEqual(["b", "cover", "a", ...ids(filler)]);
+      expect(ids(listWallIndex({ tag: "move" }))).toEqual(["b", "a"]);
+      expect(ids(listHomeCovers({ tag: "portrait" }))).toEqual(["cover"]);
+      expect(ids(listWallIndex({ tag: "portrait" }))).toEqual(["cover", ...ids(filler)]);
+      expect(ids(listHomeCovers({ q: "精选" }))).toEqual(["a"]);
+      expect(ids(listWallIndex({ collectionSlug: "curated" }))).toEqual(["a", "cover", "b"]);
+    });
+  });
+
+  it("falls back only for an unset value and honors an explicitly empty or now-unpublished list", () => {
+    expect(getCoverItemIds()).toEqual(["cover"]);
+    configured("", () => expect(getCoverItemIds()).toEqual(["cover"]));
+    configured("[]", () => {
+      expect(getCoverItemIds()).toEqual([]);
+      expect(listHomeCovers({})).toEqual([]);
+      expect(ids(listWallIndex())).toEqual(pagedIds({}));
+    });
+    configured('["deleted"]', () => expect(getCoverItemIds()).toEqual([]));
+  });
+
+  it("caps the configured list at six public works", () => {
+    configured(JSON.stringify(ids(filler).slice(0, 7)), () => {
+      expect(getCoverItemIds()).toEqual(ids(filler).slice(0, 6));
+    });
+  });
+});
+
+
+describe("reader metadata", () => {
+  it("returns only public work metadata with tags, never hidden or deleted works", () => {
+    expect(listReaderMetadata(["a", "deleted", "pending", "missing"])).toEqual([
+      { id: "a", blurDataUrl: null, tagList: [{ name: "动作", slug: "move" }] },
+    ]);
+  });
+});
+
+describe("canvas items", () => {
+  it("returns all matching public media in index order with visitor likes and rich metadata", () => {
+    const entries = listCanvasItems({ tag: "move", sort: "likes" }, "v");
+    expect(ids(entries)).toEqual(ids(listWallIndex({ tag: "move", sort: "likes" })));
+    expect(entries[0]).toMatchObject({ id: "a", width: 10, height: 10, likedByMe: true, likeCount: 1, tagList: [{ name: "动作", slug: "move" }] });
+    expect(ids(listCanvasItems())).toEqual(ids(listWallIndex()));
+    expect(listCanvasItems({ q: "unknown-work" })).toEqual([]);
   });
 });

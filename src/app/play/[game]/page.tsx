@@ -1,0 +1,59 @@
+import { notFound } from "next/navigation";
+import { PlayBar, playMeta } from "@/components/play/PlayUI";
+import { GAMES, isGameId } from "@/lib/play/catalog";
+import { getLeaderboard, playTestEnabled } from "@/lib/play/scores";
+import { listPublicTags } from "@/lib/query";
+import { getVisitor } from "@/lib/visitor";
+import { TestEntry } from "./test-entry";
+import { MergeEntry } from "./merge-entry";
+import { NinjaEntry } from "./ninja-entry";
+import { RunnerEntry } from "./runner-entry";
+
+export const dynamic = "force-dynamic";
+
+export default async function PlayGamePage({ params, searchParams }: {
+  params: Promise<{ game: string }>;
+  searchParams: Promise<{ test?: string | string[]; set?: string | string[] }>;
+}) {
+  const [{ game }, search] = await Promise.all([params, searchParams]);
+  if (!isGameId(game)) notFound();
+  const test = game === "merge" && search.test === "1" && playTestEnabled();
+  const merge = game === "merge" && !test;
+  const ninja = game === "ninja";
+  const shareCode = typeof search.set === "string" ? search.set : null;
+  const visitor = await getVisitor();
+  const entry = GAMES[game];
+  return (
+    <>
+      <PlayBar inside />
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">
+        <header className="space-y-2">
+          {test && <p className={playMeta}>G1 · 框架测试</p>}
+          <h1 className="font-serif text-4xl">{test ? "波波游乐场 · 测试台" : entry.name}</h1>
+          <p className="text-sm text-bone-dim">{test ? "选一套波波，点击画布盖章。此成绩不计入正式榜单。" : entry.description}</p>
+        </header>
+        {test ? (
+          <TestEntry
+            key={shareCode ?? ""}
+            shareCode={shareCode}
+            tags={listPublicTags()}
+            initialBoard={getLeaderboard("g1-test", visitor?.id ?? null)}
+            named={Boolean(visitor)}
+          />
+        ) : merge ? (
+          <MergeEntry key={shareCode ?? ""} shareCode={shareCode} tags={listPublicTags()}
+            initialBoard={getLeaderboard("merge", visitor?.id ?? null)} named={Boolean(visitor)} />
+        ) : ninja ? (
+          <NinjaEntry key={shareCode ?? ""} shareCode={shareCode} tags={listPublicTags()}
+            initialBoards={{
+              "ninja-classic": getLeaderboard("ninja-classic", visitor?.id ?? null),
+              "ninja-timed": getLeaderboard("ninja-timed", visitor?.id ?? null),
+            }} named={Boolean(visitor)} />
+        ) : (
+          <RunnerEntry key={shareCode ?? ""} shareCode={shareCode} tags={listPublicTags()}
+            initialBoard={getLeaderboard("runner-endless", visitor?.id ?? null)} named={Boolean(visitor)} />
+        )}
+      </main>
+    </>
+  );
+}

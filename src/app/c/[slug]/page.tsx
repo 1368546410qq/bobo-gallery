@@ -5,6 +5,7 @@ import { listCollectionWall, listPublishedCollections } from "@/lib/query";
 import { BarSep, TopBar } from "@/components/site/TopBar";
 import { EmptyState } from "@/components/site/EmptyState";
 import { Wall } from "@/components/wall/Wall";
+import { AnimatedTitle } from "@/components/site/AnimatedTitle";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ export default async function CollectionPage({ params }: PageProps) {
           ← 墙面
         </Link>
         <BarSep />
-        <span className="shrink-0 font-serif text-[13px] tracking-[0.14em] text-bone">{collection.title}</span>
+        <span className="shrink-0 font-serif text-[13px] tracking-[0.14em] text-bone"><AnimatedTitle text={collection.title} /></span>
         <BarSep />
         <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">
           {wall.items.length}

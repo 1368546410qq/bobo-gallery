@@ -15,6 +15,8 @@ export const KIND_LABEL: Record<ItemKind, string> = {
 };
 
 export const ACTION_LABEL: Record<string, string> = {
+  game_score_deleted: "删除游戏成绩",
+  home_covers_updated: "更新开幕展",
   approve: "通过",
   reject: "驳回",
   hide: "隐藏",

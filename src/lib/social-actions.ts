@@ -5,10 +5,9 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getSession } from "./auth";
 import { getDb } from "./db/client";
-import { comments, itemTags, items, likes, nameRequests, settings, tags, visitors } from "./db/schema";
+import { comments, itemTags, items, likes, nameRequests, tags, visitors } from "./db/schema";
 import { newCommentId, newNameRequestId, newTagId } from "./ids";
 import { consume } from "./ratelimit";
-import { COVER_SETTING_KEY } from "./query";
 import { ipHashFromHeaders } from "./upload-guard";
 import { claimName, getVisitor, nameTaken, normalizeName, type Visitor } from "./visitor";
 
@@ -219,24 +218,4 @@ export async function rejectNameRequestAction(requestId: string): Promise<Action
   });
   revalidatePath("/admin/names");
   return { ok: true, message: "已驳回" };
-}
-
-export async function setCoverAction(itemId: string): Promise<ActionState> {
-  const session = await getSession();
-  if (!session) return fail("只有管理员能指定封面");
-  const target = getDb()
-    .select({ id: items.id, status: items.status, deletedAt: items.deletedAt })
-    .from(items)
-    .where(eq(items.id, itemId))
-    .get();
-  if (!target) return fail("找不到这张图");
-  // A pending or deleted item is invisible on the public wall, so it can never lead it.
-  if (target.status !== "approved" || target.deletedAt !== null) {
-    return fail("只有已上架的藏品才能当封面");
-  }
-  getDb().insert(settings).values({ key: COVER_SETTING_KEY, value: itemId })
-    .onConflictDoUpdate({ target: settings.key, set: { value: itemId } })
-    .run();
-  revalidatePath("/");
-  return { ok: true, message: "已设为封面" };
 }

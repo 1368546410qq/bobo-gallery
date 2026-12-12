@@ -1,23 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WallItem } from "@/lib/query";
 import { nearestIndexItem } from "./index-model";
 import { plateId } from "./plate-anchor";
 
 const thresholds = Array.from({ length: 21 }, (_, i) => i / 20);
 
-export function useCurrentPlate(items: readonly WallItem[]) {
+export function useCurrentPlate(items: readonly WallItem[], anchorMode: string | null, activeCoverId: string | null) {
   const [currentId, setCurrentId] = useState<string | null>(items[0]?.id ?? null);
   const pin = useRef<{ id: string; top: number } | null>(null);
 
-  function selectArrived(id: string) {
+  const selectArrived = useCallback((id: string) => {
     const plate = document.getElementById(plateId(id));
     if (!plate) return;
     pin.current = { id, top: plate.getBoundingClientRect().top };
     setCurrentId(id);
-  }
+  }, []);
 
   useEffect(() => {
-    if (!items.length) return;
+    if (!anchorMode || !items.length) return;
     const order = new Map<Element, { id: string; index: number }>();
     items.forEach(({ id }, index) => {
       const element = document.getElementById(plateId(id));
@@ -71,7 +71,7 @@ export function useCurrentPlate(items: readonly WallItem[]) {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("resize", observeCenter);
     };
-  }, [items]);
+  }, [items, anchorMode, activeCoverId]);
 
-  return { currentId, selectArrived };
+  return { currentId, setCurrentId, selectArrived };
 }

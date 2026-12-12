@@ -1,5 +1,5 @@
-import Link from "next/link";
-import { wallHref, type WallParams } from "@/components/wall/format";
+import type { WallParams } from "@/components/wall/format";
+import { WallFilterLink } from "@/components/wall/WallControls";
 
 const BASE = "font-mono-label text-[10px] leading-none tracking-[0.06em]";
 const ACTIVE = "border-b border-bone-dim/50 pb-px text-bone";
@@ -22,14 +22,14 @@ export function SortToggle({ current }: { current: WallParams }) {
               /
             </span>
           ) : null}
-          <Link
-            href={wallHref({ ...current, sort: option.value })}
+          <WallFilterLink
+            filters={{ ...current, sort: option.value }}
             aria-current={active === option.value ? "true" : undefined}
             title={option.title}
             className={BASE + " " + (active === option.value ? ACTIVE : IDLE)}
           >
             {option.label}
-          </Link>
+          </WallFilterLink>
         </span>
       ))}
     </span>

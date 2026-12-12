@@ -14,11 +14,24 @@ describe("home index", () => {
       entry("second", 3, "2026-11-30T15:59:00Z"),
       entry("third", 4, "2026-12-03T00:00:00Z"),
     ];
-    const groups = groupIndexByMonth(entries, "cover");
+    const groups = groupIndexByMonth(entries, ["cover"]);
     expect(groups.map(({ key, label, items }) => [key, label, items.map(({ id }) => id)])).toEqual([
       ["cover", "封面", ["cover"]],
       ["2026-12", "26.12", ["first", "third"]],
       ["2026-11", "26.11", ["second"]],
+    ]);
+  });
+
+  it("groups all opening works before normal months without duplicating them", () => {
+    const entries = [
+      entry("old", 1, "2025-01-01T03:00:00Z"),
+      entry("recent", 2, "2026-11-30T16:00:00Z"),
+      entry("regular", 3, "2026-11-30T16:00:00Z"),
+    ];
+    const groups = groupIndexByMonth(entries, ["old", "recent"]);
+    expect(groups.map(({ label, items }) => [label, items.map(({ id }) => id)])).toEqual([
+      ["开幕展", ["old", "recent"]],
+      ["26.12", ["regular"]],
     ]);
   });
 

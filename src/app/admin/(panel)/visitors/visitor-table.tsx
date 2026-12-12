@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { adminRenameVisitorAction, deleteVisitorAction } from "../../../../lib/admin-actions";
@@ -68,7 +69,7 @@ function VisitorRowEditor({ row }: { row: VisitorRow }) {
 
   async function remove() {
     const ok = window.confirm(
-      `删除「${row.name}」会连带删掉他的 ${row.likes} 个赞和 ${row.comments} 条评论，且不可撤销。确定吗？`,
+      `删除「${row.name}」会连带删掉他的 ${row.likes} 个赞、${row.comments} 条评论和游戏成绩，且不可撤销。确定吗？`,
     );
     if (!ok) return;
     setRemoving(true);
@@ -128,6 +129,7 @@ function VisitorRowEditor({ row }: { row: VisitorRow }) {
       <td className="px-3 py-2 font-mono-label text-[11px] text-bone-dim">{row.likes}</td>
       <td className="px-3 py-2 font-mono-label text-[11px] text-bone-dim">{row.comments}</td>
       <td className="whitespace-nowrap px-3 py-2">
+        <Link href={`/admin/visitors/${row.id}/scores`} className={`${actionClass} mr-2 inline-block`}>游戏成绩</Link>
         <button
           type="button"
           onClick={() => void remove()}

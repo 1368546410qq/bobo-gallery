@@ -13,7 +13,7 @@ const QUIET = "font-mono-label text-[10px]";
  * readable behind it. "先随便看看" is remembered for this browser session only, and
  * leaves a small 起名 tab behind so the offer is never lost.
  */
-export function NameGate() {
+export function NameGate({ startOpen = false }: { startOpen?: boolean }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -21,12 +21,12 @@ export function NameGate() {
 
   useEffect(() => {
     try {
-      setDismissed(window.sessionStorage.getItem(DISMISS_KEY) === "1");
+      setDismissed(!startOpen && window.sessionStorage.getItem(DISMISS_KEY) === "1");
     } catch {
       setDismissed(false);
     }
     setReady(true);
-  }, []);
+  }, [startOpen]);
 
   useEffect(() => {
     if (state?.ok) router.refresh();

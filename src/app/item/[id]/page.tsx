@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
@@ -10,6 +11,8 @@ import { CommentThread } from "@/components/item/CommentThread";
 import { LikeButton } from "@/components/item/LikeButton";
 import { NameHint } from "@/components/item/NameHint";
 import { TagEditor } from "@/components/item/TagEditor";
+import { WallReturnLink } from "@/components/item/WallReturnLink";
+import { ArtworkImage } from "@/components/wall/ArtworkImage";
 import { relativeTime, type CommentView } from "@/components/item/shared";
 import {
   formatBytes,
@@ -86,9 +89,9 @@ export default async function ItemPage({ params }: PageProps) {
   return (
     <div className="min-h-dvh">
       <TopBar>
-        <Link href="/" className="shrink-0 font-mono-label text-[10px] text-bone-dim hover:text-bone">
+        <WallReturnLink className="shrink-0 font-mono-label text-[10px] text-bone-dim hover:text-bone">
           ← 墙面
-        </Link>
+        </WallReturnLink>
         <BarSep />
         <span className="shrink-0 font-serif text-[13px] tracking-[0.14em] text-bone">波波陈列室</span>
         <BarSep />
@@ -103,9 +106,10 @@ export default async function ItemPage({ params }: PageProps) {
             {/* The plate frame hugs the specimen, and the caption rides with it:
                 a full-width frame reads as an empty box. */}
             <div className="mx-auto w-fit max-w-full">
-              <div className="bg-ink-2 shadow-[inset_0_0_0_1px_var(--color-hair)]">
+              <ViewTransition name={`artwork-${item.id}`} default="none" share="artwork-morph"><div className="bg-ink-2 shadow-[inset_0_0_0_1px_var(--color-hair)]">
                 {animated && item.loop ? (
                   <video
+                    data-item-media={item.id}
                     src={item.loop}
                     poster={still}
                     width={item.width}
@@ -118,7 +122,7 @@ export default async function ItemPage({ params }: PageProps) {
                   />
                 ) : (
                   /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
+                  <ArtworkImage blurDataUrl={item.blurDataUrl} data-item-media={item.id}
                     src={still}
                     alt={item.title ?? "标本"}
                     width={item.width}
@@ -126,7 +130,7 @@ export default async function ItemPage({ params }: PageProps) {
                     className="block h-auto max-h-[78dvh] w-auto max-w-full"
                   />
                 )}
-              </div>
+              </div></ViewTransition>
               <figcaption className="mt-2 flex flex-wrap items-baseline gap-x-3 font-mono-label text-[10px] text-bone-dim">
                 <span>{formatDims(item.width, item.height)}</span>
                 <span aria-hidden>·</span>
@@ -184,9 +188,9 @@ export default async function ItemPage({ params }: PageProps) {
               <a href={`/download/${item.id}`} className="border border-hair px-3 py-1.5 text-bone hover:border-bone-dim">
                 下载原件
               </a>
-              <Link href="/" className="border border-hair px-3 py-1.5 text-bone-dim hover:border-bone-dim hover:text-bone">
+              <WallReturnLink className="border border-hair px-3 py-1.5 text-bone-dim hover:border-bone-dim hover:text-bone">
                 回到墙面
-              </Link>
+              </WallReturnLink>
             </div>
           </aside>
         </div>

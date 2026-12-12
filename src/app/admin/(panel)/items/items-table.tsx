@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { deleteItemAction, hideItemAction, restoreItemAction, saveItemTitlesAction } from "../../../../lib/admin-actions";
 import type { ItemKind, ItemStatus } from "../../../../lib/db/schema";
-import { setCoverAction } from "../../../../lib/social-actions";
 import { KIND_LABEL, STATUS_LABEL, adminMediaUrl, formatBytes, formatTime } from "../../_lib/format";
 
 export type AdminItemView = {
@@ -26,7 +25,6 @@ export type AdminItemView = {
 
 const actionClass = "border border-hair px-2 py-1 text-xs text-bone-dim hover:text-bone";
 
-type CoverResult = { itemId: string; ok: boolean; message: string };
 
 type SaveState = { ok: boolean; message: string } | null;
 
@@ -37,7 +35,7 @@ function changedEntries(rows: AdminItemView[], drafts: Record<string, string>) {
     .map((row) => ({ id: row.id, title: (drafts[row.id] ?? "").trim() }));
 }
 
-export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: string | null }) {
+export function ItemsTable({ rows, coverIds }: { rows: AdminItemView[]; coverIds: string[] }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>(() =>
     Object.fromEntries(rows.map((row) => [row.id, row.title ?? ""])),
@@ -101,26 +99,6 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
     setSaving(false);
     // refresh() merges new server data without a navigation, so the scroll position survives.
     if (state?.ok) router.refresh();
-  }
-  /** The saved cover comes from the server on load; a pick here wins locally until reload. */
-  const [cover, setCover] = useState<string | null>(coverId);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [coverResult, setCoverResult] = useState<CoverResult | null>(null);
-
-  async function pickCover(itemId: string) {
-    setBusyId(itemId);
-    const state = await setCoverAction(itemId);
-    setCoverResult({ itemId, ok: state.ok, message: state.message });
-    if (state.ok) setCover(itemId);
-    setBusyId(null);
-  }
-
-  if (rows.length === 0) {
-    return (
-      <p className="border border-hair px-4 py-12 text-center text-sm text-bone-dim">
-        这个筛选下没有条目。
-      </p>
-    );
   }
 
   return (
@@ -214,9 +192,9 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
                     标签编辑
                   </Link>
                 </p>
-                {row.id === cover ? (
+                {coverIds.includes(row.id) ? (
                   <p className="font-mono-label text-[11px] uppercase tracking-widest text-bone">
-                    当前封面
+                    开幕展
                   </p>
                 ) : null}
               </td>
@@ -244,16 +222,6 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
               </td>
               <td className="whitespace-nowrap px-3 py-2">
                 <div className="flex flex-wrap items-center gap-1">
-                  {row.status === "approved" && row.deletedAt === null ? (
-                    <button
-                      type="button"
-                      onClick={() => void pickCover(row.id)}
-                      disabled={busyId === row.id}
-                      className={actionClass}
-                    >
-                      {busyId === row.id ? "设置中…" : "设为封面"}
-                    </button>
-                  ) : null}
                   <form action={hideItemAction}>
                     <input type="hidden" name="itemId" value={row.id} />
                     <button type="submit" className={actionClass}>
@@ -287,13 +255,6 @@ export function ItemsTable({ rows, coverId }: { rows: AdminItemView[]; coverId: 
                     </button>
                   </form>
                 </div>
-                {coverResult?.itemId === row.id ? (
-                  <p
-                    className={`mt-1 text-[11px] ${coverResult.ok ? "text-bone-dim" : "text-vermilion"}`}
-                  >
-                    {coverResult.message}
-                  </p>
-                ) : null}
               </td>
             </tr>
           ))}

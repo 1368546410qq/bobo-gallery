@@ -2,23 +2,23 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import {
   countPublicItems,
-  getItemDetail,
+  listHomeCovers,
   listPublicTags,
   listPublishedCollections,
   listWall,
-  resolveHomeCoverId,
   type WallSort,
 } from "@/lib/query";
 import { getVisitor } from "@/lib/visitor";
-import { WALL_PAGE_SIZE } from "@/lib/wall-order";
+import { pinWallCovers, WALL_PAGE_SIZE } from "@/lib/wall-order";
 import { BarSep, TopBar } from "@/components/site/TopBar";
 import { EmptyState } from "@/components/site/EmptyState";
 import { NameChip } from "@/components/site/NameChip";
 import { SearchField } from "@/components/site/SearchField";
 import { SortToggle } from "@/components/site/SortToggle";
-import { GalleryIndex } from "@/components/wall/GalleryIndex";
 import { NameGate } from "@/components/social/NameGate";
-import { Wall } from "@/components/wall/Wall";
+import { HomeWall } from "@/components/wall/Wall";
+import { WallProvider } from "@/components/wall/WallProvider";
+import { ScreeningButton, WallFilterLink, WallModeToggle } from "@/components/wall/WallControls";
 import { wallHref } from "@/components/wall/format";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +27,7 @@ type SearchParams = Promise<{
   tag?: string | string[] | undefined;
   q?: string | string[] | undefined;
   sort?: string | string[] | undefined;
+  view?: string | string[] | undefined;
 }>;
 
 function firstValue(value: string | string[] | undefined): string | null {
@@ -46,18 +47,14 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const visitor = await getVisitor();
   const viewerId = visitor?.id ?? null;
   const filters = { tag, q, sort };
-  let wall = listWall({ limit: WALL_PAGE_SIZE, ...filters, viewerId });
-  // The hand-picked cover may be older than the first page, so pin it in explicitly.
-  const coverId = resolveHomeCoverId(filters, wall.items);
-  if (coverId && !wall.items.some((item) => item.id === coverId)) {
-    const pinned = getItemDetail(coverId, viewerId);
-    if (pinned) wall = { ...wall, items: [pinned, ...wall.items] };
-  }
+  const page = listWall({ limit: WALL_PAGE_SIZE, ...filters, viewerId });
+  const covers = listHomeCovers(filters, viewerId);
+  const coverIds = covers.map(({ id }) => id);
+  const wall = { ...page, items: pinWallCovers([...covers, ...page.items], coverIds) };
   const tags = listPublicTags();
   const collections = listPublishedCollections();
   const total = countPublicItems();
   const activeTag = tag ? (tags.find((entry) => entry.slug === tag) ?? null) : null;
-  const view = { q, tag, sort };
 
   const emptyTitle = q
     ? `没有「${q}」这一格`
@@ -72,108 +69,109 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
 
   return (
     <div className="home-gallery min-h-dvh">
-      <TopBar>
-        <Link href="/" className="shrink-0 font-serif text-[13px] tracking-[0.18em] text-bone">
-          波波陈列室
-        </Link>
-        <BarSep />
-        <Link href="/upload" className="bar-cta" title="把你的图交上来，管理员审核后上墙">
-          投稿
-        </Link>
-        <Link
-          href="/admin"
-          className={session ? "bar-admin-on" : "bar-quiet"}
-          title={session ? `已登录：${session.username}，进入后台审核` : "管理员入口：审核、整理、删除"}
-        >
-          {session ? `管理 · ${session.username}` : "管理"}
-        </Link>
-        {visitor ? <NameChip name={visitor.name} pendingName={visitor.pendingName} /> : null}
-        <BarSep />
-        <SearchField current={view} />
-        <SortToggle current={view} />
-        <BarSep />
-        <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
+      <WallProvider
+        key={`${wallHref(filters)}:${coverIds.join(",")}`}
+        initial={wall}
+        layout="issues"
+        coverIds={coverIds}
+        filter={filters}
+        requestedView={Array.isArray(params.view) ? params.view[0] : params.view}
+      >
+        <TopBar>
+          <Link href="/" className="shrink-0 font-serif text-[13px] tracking-[0.18em] text-bone">
+            波波陈列室
+          </Link>
+          <BarSep />
+          <Link href="/upload" className="bar-cta" title="把你的图交上来，管理员审核后上墙">
+            投稿
+          </Link>
+          <Link href="/play" prefetch={false} className="bar-quiet">游乐场</Link>
+          <Link
+            href="/admin"
+            className={session ? "bar-admin-on" : "bar-quiet"}
+            title={session ? `已登录：${session.username}，进入后台审核` : "管理员入口：审核、整理、删除"}
+          >
+            {session ? `管理 · ${session.username}` : "管理"}
+          </Link>
+          {visitor ? <NameChip name={visitor.name} pendingName={visitor.pendingName} /> : null}
+          <BarSep />
+          <SearchField current={filters} />
+          <SortToggle current={filters} />
+          <WallModeToggle />
+          <ScreeningButton />
+          <BarSep />
+          <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
 
-        {q ? (
-          <>
-            <BarSep />
-            <span className="shrink-0 max-w-[18ch] truncate border-b border-bone-dim/40 pb-px font-serif text-[12px] text-bone" title="正在按这个词筛选">
-              「{q}」
-            </span>
-            <Link
-              href={wallHref({ tag, sort })}
-              className="shrink-0 font-mono-label text-[10px] text-bone-dim hover:text-bone"
-              title="清除搜索"
-            >
-              清除
-            </Link>
-          </>
-        ) : null}
-
-        {activeTag ? (
-          <>
-            <BarSep />
-            <Link
-              href={wallHref({ q, sort })}
-              className="shrink-0 border-b border-bone-dim/40 pb-px font-serif text-[12px] text-bone"
-              title="清除标签筛选"
-            >
-              #{activeTag.name} 全部
-            </Link>
-          </>
-        ) : null}
-
-        {collections.length > 0 ? (
-          <>
-            <BarSep />
-            <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">合集</span>
-            {collections.map((collection) => (
-              <Link
-                key={collection.id}
-                href={`/c/${collection.slug}`}
-                className="shrink-0 font-serif text-[12px] text-bone-dim hover:text-bone"
+          {q ? (
+            <>
+              <BarSep />
+              <span className="shrink-0 max-w-[18ch] truncate border-b border-bone-dim/40 pb-px font-serif text-[12px] text-bone" title="正在按这个词筛选">
+                「{q}」
+              </span>
+              <WallFilterLink
+                filters={{ tag, sort }}
+                className="shrink-0 font-mono-label text-[10px] text-bone-dim hover:text-bone"
+                title="清除搜索"
               >
-                {collection.title}
-              </Link>
-            ))}
-          </>
-        ) : null}
+                清除
+              </WallFilterLink>
+            </>
+          ) : null}
 
-        {tags.length > 0 ? (
-          <>
-            <BarSep />
-            <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标签</span>
-            {tags.map((entry) => {
-              const active = activeTag?.slug === entry.slug;
-              return (
+          {activeTag ? (
+            <>
+              <BarSep />
+              <WallFilterLink
+                filters={{ q, sort }}
+                className="shrink-0 border-b border-bone-dim/40 pb-px font-serif text-[12px] text-bone"
+                title="清除标签筛选"
+              >
+                #{activeTag.name} 全部
+              </WallFilterLink>
+            </>
+          ) : null}
+
+          {collections.length > 0 ? (
+            <>
+              <BarSep />
+              <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">合集</span>
+              {collections.map((collection) => (
                 <Link
-                  key={entry.slug}
-                  href={wallHref({ q, tag: entry.slug, sort })}
-                  className={`shrink-0 font-serif text-[12px] hover:text-bone ${
-                    active ? "border-b border-bone-dim/40 pb-px text-bone" : "text-bone-dim"
-                  }`}
+                  key={collection.id}
+                  href={`/c/${collection.slug}`}
+                  className="shrink-0 font-serif text-[12px] text-bone-dim hover:text-bone"
                 >
-                  #{entry.name}
-                  <span className="ml-1 font-mono-label text-[9px] text-bone-dim/70">{entry.count}</span>
+                  {collection.title}
                 </Link>
-              );
-            })}
-          </>
-        ) : null}
-      </TopBar>
+              ))}
+            </>
+          ) : null}
 
-      <main className="home-gallery-main mx-auto max-w-[1500px] px-3 pb-4 pt-3 sm:px-6 sm:pt-5">
-        <Wall
-          key={wallHref(filters)}
-          initial={wall}
-          layout="issues"
-          coverId={coverId}
-          filter={filters}
-          empty={<EmptyState title={emptyTitle} note={emptyNote} />}
-        >
-          <GalleryIndex {...filters} />
-        </Wall>
-      </main>
+          {tags.length > 0 ? (
+            <>
+              <BarSep />
+              <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标签</span>
+              {tags.map((entry) => {
+                const active = activeTag?.slug === entry.slug;
+                return (
+                  <WallFilterLink
+                    key={entry.slug}
+                    filters={{ q, tag: entry.slug, sort }}
+                    className={`shrink-0 font-serif text-[12px] hover:text-bone ${
+                      active ? "border-b border-bone-dim/40 pb-px text-bone" : "text-bone-dim"
+                    }`}
+                  >
+                    #{entry.name}
+                    <span className="ml-1 font-mono-label text-[9px] text-bone-dim/70">{entry.count}</span>
+                  </WallFilterLink>
+                );
+              })}
+            </>
+          ) : null}
+        </TopBar>
+
+        <HomeWall empty={<EmptyState title={emptyTitle} note={emptyNote} />} />
+      </WallProvider>
 
       {visitor ? null : <NameGate />}
 

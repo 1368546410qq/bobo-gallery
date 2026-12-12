@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { WallItem } from "@/lib/query";
 import { plateId } from "./plate-anchor";
 import { formatBytes, formatDate, formatDims, kindName, specimenNo } from "./format";
+import { ArtworkImage } from "./ArtworkImage";
 
 export type FeaturedProps = {
   item: WallItem;
@@ -14,6 +16,22 @@ export type FeaturedProps = {
  * statement instead of a contact sheet. Moving plates keep moving here.
  */
 export function Featured({ item, onOpen }: FeaturedProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function sync() {
+      if (motion.matches) video?.pause();
+      else if (video) void video.play().catch(() => {});
+    }
+    sync();
+    motion.addEventListener("change", sync);
+    return () => {
+      motion.removeEventListener("change", sync);
+      video.pause();
+    };
+  }, [item.loop]);
   const name = item.title ?? item.originalName;
   const meta = `${specimenNo(1)} · ${formatDims(item.width, item.height)} · ${formatBytes(item.bytes)} · 收录 ${formatDate(item.createdAt)}`;
 
@@ -26,10 +44,11 @@ export function Featured({ item, onOpen }: FeaturedProps) {
         >
           {item.loop ? (
             <video
+              data-item-media={item.id}
               className="feature-img"
               src={item.loop}
               poster={item.thumb}
-              autoPlay
+              ref={videoRef}
               muted
               loop
               playsInline
@@ -38,7 +57,8 @@ export function Featured({ item, onOpen }: FeaturedProps) {
             />
           ) : (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img
+            <ArtworkImage blurDataUrl={item.blurDataUrl}
+              data-item-media={item.id}
               className="feature-img"
               src={item.preview ?? item.thumb}
               alt=""

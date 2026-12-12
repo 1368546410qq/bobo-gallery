@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { ViewTransition } from "react";
+import { FilmGrain } from "@/components/site/FilmGrain";
+import { AnchorScroll } from "@/components/site/AnchorScroll";
 import "./globals.css";
 
 const baseUrl = process.env.BASE_URL ?? "http://localhost:3000";
@@ -23,7 +26,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
-      <body className="min-h-dvh bg-ink text-bone">{children}</body>
+      <body className="min-h-dvh bg-ink text-bone"><FilmGrain /><AnchorScroll /><ViewTransition enter="page-fade" exit="page-fade" default="none">{children}</ViewTransition></body>
     </html>
   );
 }

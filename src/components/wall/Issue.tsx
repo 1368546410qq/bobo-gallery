@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import type { WallItem } from "@/lib/query";
 import { layoutIssue } from "./layout";
 import { Plate } from "./Plate";
+import { AnimatedTitle } from "@/components/site/AnimatedTitle";
 
 export type IssueEntry = { item: WallItem; index: number };
 
@@ -39,7 +40,7 @@ export function Issue({ id, title, note, entries, issueIndex, eagerUntil, onOpen
   return (
     <section id={id} className="issue scroll-mt-14" aria-label={title}>
       <header className="issue-head">
-        <h2 className="issue-title">{title}</h2>
+        <h2 className="issue-title"><AnimatedTitle text={title} /></h2>
         <span className="issue-rule" aria-hidden />
         <span className="issue-note">{note}</span>
       </header>

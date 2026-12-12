@@ -37,7 +37,7 @@ function watchCenter(target: Element, onChange: (centered: boolean) => void) {
   };
 }
 
-export function usePlatePlayback(loop: string | null, near: boolean) {
+export function usePlatePlayback(loop: string | null, near: boolean, currentScreen = false) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const centerRef = useRef<HTMLSpanElement>(null);
   const mouseInside = useRef(false);
@@ -80,8 +80,8 @@ export function usePlatePlayback(loop: string | null, near: boolean) {
 
     const syncMotionPreference = () => {
       unwatch?.();
-      centered = false;
-      unwatch = reduced.matches ? undefined : watchCenter(center, (inBand) => {
+      centered = currentScreen;
+      unwatch = reduced.matches || currentScreen ? undefined : watchCenter(center, (inBand) => {
         centered = inBand;
         sync();
       });
@@ -100,7 +100,7 @@ export function usePlatePlayback(loop: string | null, near: boolean) {
       unwatch?.();
       playbackPool.release(player);
     };
-  }, [loop, near]);
+  }, [loop, near, currentScreen]);
 
   function setMouseInside(inside: boolean) {
     if (mouseInside.current === inside) return;

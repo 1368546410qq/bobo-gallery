@@ -18,7 +18,7 @@ export default async function AdminVisitorsPage() {
         <h1 className="font-serif-cn text-2xl text-bone">管理访客</h1>
         <p className="text-sm text-bone-dim">
           共 {rows.length} 个身份。这里的改名直接生效，不必再走访客自己提交的改名审核；删除身份会连带清掉
-          他留下的赞和评论，审计日志里留痕。
+          他留下的赞、评论和游戏成绩，审计日志里留痕。
         </p>
       </header>
 

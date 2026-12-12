@@ -4,13 +4,15 @@ export function revealPlate(
   element: HTMLElement,
   onArrive?: () => void,
   skipFlash = false,
+  instant = false,
+  scroll?: { top: number; run: () => void },
 ): () => void {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const scroller = document.scrollingElement;
   const margin = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
   const current = window.scrollY;
   const max = scroller ? scroller.scrollHeight - scroller.clientHeight : Infinity;
-  const target = Math.min(max, Math.max(0, current + element.getBoundingClientRect().top - margin));
+  const target = Math.min(max, Math.max(0, scroll?.top ?? current + element.getBoundingClientRect().top - margin));
   let animation: Animation | undefined;
   let timer: number | undefined;
 
@@ -33,13 +35,14 @@ export function revealPlate(
     );
   }
 
-  const waitForScroll = !reduced && Math.abs(target - current) > 1;
+  const waitForScroll = !reduced && !instant && Math.abs(target - current) > 1;
   if (waitForScroll) {
     document.addEventListener("scrollend", arrive, { once: true });
     // Older browsers may lack scrollend.
     timer = window.setTimeout(arrive, 1500);
   }
-  element.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
+  if (scroll) scroll.run();
+  else element.scrollIntoView({ behavior: reduced || instant ? "instant" : "smooth", block: "start" });
   if (!waitForScroll) arrive();
 
   return () => {
