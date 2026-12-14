@@ -4,7 +4,6 @@ import Link from "next/link";
 import { ViewTransition, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { WallItem } from "@/lib/query";
 import { formatBytes, formatDims, formatDuration, kindChip, specimenNo } from "./format";
-import { useWall } from "./wall-context";
 import { ArtworkImage } from "./ArtworkImage";
 
 export type LightboxProps = {
@@ -17,7 +16,6 @@ export type LightboxProps = {
 
 /** In-place viewer: nothing navigates, the plate you clicked stays where it was. */
 export function Lightbox({ items, index, onClose, onIndexChange, restoreFocus = true }: LightboxProps) {
-  const { startScreening } = useWall();
   const item = items[index];
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -228,7 +226,6 @@ export function Lightbox({ items, index, onClose, onIndexChange, restoreFocus = 
             {duration ? ` · ${duration}` : ""}
           </span>
           <span className="flex items-center gap-4">
-            <button type="button" className="hover:text-bone" onClick={() => startScreening(item.id)}>从这里开始放映</button>
             <Link href={`/item/${item.id}`} className="hover:text-bone" onNavigate={() => {
               try { sessionStorage.setItem("bobo-detail-return", `${location.pathname}${location.search}#${encodeURIComponent(`plate-${item.id}`)}`); } catch { /* Session storage can be unavailable. */ }
             }}>

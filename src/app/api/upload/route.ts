@@ -3,7 +3,7 @@ import { env } from "../../../lib/env";
 import { IngestError, ingest } from "../../../lib/media/ingest";
 import { UnsupportedTypeError, sniff } from "../../../lib/media/sniff";
 import { tmpFilePath } from "../../../lib/storage";
-import { readVisitorId } from "../../../lib/visitor";
+import { getVisitorFromCookie } from "../../../lib/visitor";
 import {
   ACCEPTED_LABEL,
   BYTES_PER_MB,
@@ -143,16 +143,9 @@ async function writeBodyToFile(
 
 export async function PUT(req: Request): Promise<Response> {
   const originalName = originalNameFrom(req.headers.get("x-file-name"));
-  const uploaderName = uploaderNameFrom(req.headers.get("x-uploader-name"));
+  const visitor = await getVisitorFromCookie(req.headers.get("cookie"));
+  const uploaderName = visitor?.name ?? uploaderNameFrom(req.headers.get("x-uploader-name"));
   const title = titleFrom(req.headers.get("x-item-title"));
-  // Best-effort identity: outside a request scope (tests, tooling) cookies() is unavailable,
-  // and an upload must still succeed without it.
-  let visitorId: string | null = null;
-  try {
-    visitorId = await readVisitorId();
-  } catch {
-    visitorId = null;
-  }
   const ipHash = requestIpHash(req);
   const maxBytes = Math.max(1, env.MAX_UPLOAD_MB) * BYTES_PER_MB;
 
@@ -201,7 +194,7 @@ export async function PUT(req: Request): Promise<Response> {
       title,
       status: "pending",
       uploaderName,
-      uploaderVisitorId: visitorId,
+      uploaderVisitorId: visitor?.id ?? null,
       uploaderIpHash: ipHash,
     });
     recordUploadUsage({

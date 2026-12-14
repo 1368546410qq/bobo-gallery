@@ -231,9 +231,12 @@ export const gameScores = sqliteTable("game_scores", {
   score: integer("score").notNull(),
   setHash: text("set_hash").notNull(),
   durationMs: integer("duration_ms").notNull(),
+  period: text("period"),
+  assisted: integer("assisted", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at").notNull(),
 }, (t) => [
   index("game_scores_best_idx").on(t.game, t.visitorId, t.score, t.createdAt, t.id),
   index("game_scores_visitor_idx").on(t.visitorId, t.createdAt),
+  index("game_scores_period_idx").on(t.game, t.period),
 ]);
 

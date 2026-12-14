@@ -19,11 +19,11 @@ export default async function PlayPage() {
           <h1 className="font-serif text-4xl sm:text-6xl">波波游乐场</h1>
           <p className="text-bone-dim">从陈列柜选几件标本，带它们去玩。</p>
         </header>
-        <div className="grid gap-3 md:grid-cols-3">
-          {GAME_IDS.map((id, index) => (
-            <article key={id} className="space-y-4 border border-hair bg-ink-2 p-5">
-              <p className={playMeta}>№0{index + 1} · 已开放</p>
-              <h2 className="font-serif text-2xl"><Link href={`/play/${id}`} prefetch={false} className="hover:text-vermilion">{GAMES[id].name}</Link></h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {GAME_IDS.map((id) => (
+            <Link key={id} href={"/play/" + id} prefetch={false} className={"play-card play-card-" + id} aria-label={"进入" + GAMES[id].name}>
+              <div className="play-card-art" aria-hidden="true"><i /><i /><i /></div>
+              <h2 className="font-serif text-3xl">{GAMES[id].name}</h2>
               <p className="min-h-12 text-sm leading-relaxed text-bone-dim">{GAMES[id].description}</p>
               {GAMES[id].modes.map((mode) => {
                 const { mine, top: [best] } = getLeaderboard(mode, visitor?.id ?? null);
@@ -37,7 +37,8 @@ export default async function PlayPage() {
                   </div>
                 );
               })}
-            </article>
+              <span className="play-card-enter">进入游戏 <span aria-hidden="true">↗</span></span>
+            </Link>
           ))}
         </div>
       </main>

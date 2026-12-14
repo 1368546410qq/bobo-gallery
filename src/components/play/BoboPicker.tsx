@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { PickerItem } from "@/lib/query";
 import type { GameId, PickerConfig } from "@/lib/play/catalog";
 import { decodeSet, DEFAULT_CROP, encodeSet, fitsPicker, selections, type PlaySet, type Selection } from "@/lib/play/share";
@@ -52,7 +52,11 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
   const [notice, setNotice] = useState("");
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<Slot | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const gridLabel = useId();
   const [cropSlot, setCropSlot] = useState<Slot | null>(null);
   const dragFrom = useRef<number | null>(null);
   const storageKey = `bobo:play:set:${storageScope}`;
@@ -127,7 +131,7 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
 
   function add(id: string) {
     if (chosen.has(id)) return;
-    if (target) {
+    if (target !== null) {
       setSet(assign(set, target, fresh(id)));
       setTarget(null);
     } else {
@@ -190,51 +194,65 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
                 event.dataTransfer.setData("text/plain", String(slot));
                 event.dataTransfer.effectAllowed = "move";
               }}
-              onDragOver={(event) => { if (sortable && dragFrom.current !== null) event.preventDefault(); }}
+              onDragOver={(event) => {
+                if (!sortable || dragFrom.current === null) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setDragOver(slot);
+              }}
+              onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(null); }}
               onDrop={(event) => {
                 event.preventDefault();
                 if (sortable && dragFrom.current !== null) move(dragFrom.current, slot);
                 dragFrom.current = null;
+                setDragOver(null);
               }}
-              onDragEnd={() => { dragFrom.current = null; }}
-              className={`w-28 space-y-1 border p-2 ${target === slot ? "border-vermilion" : "border-hair"}`}>
-              <p className={playMeta}>{label}</p>
+              onDragEnd={() => { dragFrom.current = null; setDragOver(null); }}
+              data-highlight={target === slot || dragOver === slot}
+              className="picker-slot" title={sortable && item ? "拖动交换顺序，也可以使用方向按钮" : undefined}>
               {item ? (
                 <>
+                  <p className={playMeta}>{sortable && <span aria-hidden="true" className="mr-1">⠿</span>}{label}</p>
                   {item.thumb && <img src={item.thumb} alt="" draggable={false} className="h-12 w-full object-contain" />}
                   <p className="truncate text-xs" title={item.name}>{item.name}</p>
-                  <div className="flex flex-wrap gap-x-2 text-xs text-bone-dim">
+                  <div className="picker-actions">
                     {config.circular && item.still && <button type="button" aria-label={`裁剪 ${label}`} onClick={() => setCropSlot(slot)}>裁剪</button>}
                     <button type="button" aria-label={`移除 ${label}`} onClick={() => setSet(assign(set, slot, null))}>移除</button>
                     {sortable && slot > 0 && <button type="button" aria-label={`${label} 上移`} onClick={() => move(slot, slot - 1)}>←</button>}
                     {sortable && slot < config.max - 1 && <button type="button" aria-label={`${label} 下移`} onClick={() => move(slot, slot + 1)}>→</button>}
                   </div>
                 </>
-              ) : typeof slot === "number" ? <p className="text-xs text-bone-dim">待选</p> : (
-                <button type="button" aria-pressed={target === slot} className="text-xs"
-                  onClick={() => setTarget(target === slot ? null : slot)}>{target === slot ? "正在选择 · 取消" : "选入此槽"}</button>
+              ) : (
+                <button type="button" aria-pressed={target === slot} aria-controls={gridLabel} className="picker-slot-empty"
+                  onClick={(event) => {
+                    setTarget(target === slot ? null : slot);
+                    if (target === slot) return;
+                    resultsRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+                    if (event.detail === 0) searchRef.current?.focus({ preventScroll: true });
+                  }}><span className={playMeta}>{label}</span><span>{target === slot ? "正在选择 · 取消" : "+ 选图"}</span></button>
               )}
             </li>
           );
         })}
       </ul>
-      <div className="flex flex-wrap gap-2" role="search" aria-label="筛选游戏标本">
-        <input type="search" aria-label="搜索标本" placeholder="搜索标本" className={playField}
+      <div ref={resultsRef} className="flex scroll-mt-12 flex-wrap gap-2" role="search" aria-label="筛选游戏标本">
+        <input ref={searchRef} type="search" aria-label="搜索标本" placeholder="搜索标本" className={playField}
           value={q} onChange={(event) => setQ(event.target.value)} />
         <select aria-label="标签筛选" className={playField} value={tag} onChange={(event) => setTag(event.target.value)}>
           <option value="">全部标签</option>
           {tags.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
         </select>
       </div>
+      {target !== null && <p role="status" className="text-sm text-bone-dim">点击一件标本，填入 {slotLabels.find(({ slot }) => slot === target)?.label}。</p>}
       {filterError ? <p role="alert" className="text-sm text-vermilion">筛选失败。 <button className={playButton} onClick={() => setFilterRetry(filterRetry + 1)}>重试</button></p>
         : !available ? <p role="status">正在取件…</p>
         : available.length === 0 ? <p role="status">没有符合条件的标本。</p>
         : (
-          <div className="grid max-h-[45dvh] grid-cols-3 gap-2 overflow-auto p-1 sm:grid-cols-6 lg:grid-cols-8">
+          <div id={gridLabel} className="grid max-h-[45dvh] grid-cols-3 gap-2 overflow-auto p-1 sm:grid-cols-6 lg:grid-cols-8">
             {available.map((item) => (
               <button type="button" key={item.id} aria-pressed={chosen.has(item.id)} title={item.name}
-                disabled={chosen.has(item.id) || (!target && count >= config.max)}
-                className="min-w-0 border border-hair bg-ink-2 text-left hover:border-bone-dim disabled:opacity-50"
+                disabled={chosen.has(item.id) || (target === null && count >= config.max)}
+                className="picker-work min-w-0 border border-hair bg-ink-2 text-left disabled:opacity-50"
                 onClick={() => add(item.id)}>
                 {item.thumb ? <img src={item.thumb} alt="" loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
                   : <span className="grid aspect-square place-items-center text-xs text-bone-dim">暂无静帧</span>}

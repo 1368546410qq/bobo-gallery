@@ -15,10 +15,10 @@ vi.mock("next/headers", () => ({
 
 let requireAdminPage: () => Promise<{ username: string }>;
 
-async function signedToken(subject: string): Promise<string> {
+async function signedToken(subject: string, claims: Record<string, string> = { role: "admin" }): Promise<string> {
   const { appSecret } = await import("../../../lib/env");
   const { SignJWT } = await import("jose");
-  return new SignJWT({ role: "admin" })
+  return new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(subject)
     .setIssuedAt()
@@ -47,5 +47,10 @@ describe("admin page guard", () => {
   it("admits a valid admin session", async () => {
     cookieState.token = await signedToken("admin");
     await expect(requireAdminPage()).resolves.toEqual({ username: "admin" });
+  });
+
+  it("does not accept a visitor token as an admin session", async () => {
+    cookieState.token = await signedToken("vis_test", { kind: "visitor" });
+    await expect(requireAdminPage()).rejects.toThrow(/NEXT_REDIRECT/);
   });
 });

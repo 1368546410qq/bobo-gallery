@@ -1,96 +1,124 @@
 import type { GameProgram } from "../runtime";
-import { BONE, DIM, INK, drawBlade, drawTarget } from "./draw";
-import { createNinjaSimulation, TIMED_SECONDS, type Point, type Target } from "./simulation";
+import { BONE, DIM, EMBER, POWERUPS, drawBlade, drawCuttingFloor, drawTarget, type BladeSample } from "./draw";
+import { createNinjaSimulation, roundSeconds, type Cut, type NinjaStats, type Point, type Target } from "./simulation";
+import { BLADE, EFFECTS, MODES, PRESENTATION, SCORING, WAVES, bladeDevice, bladeThreshold, type BladeDevice } from "./tuning";
+import type { Special } from "./waves";
 import type { NinjaMode } from "@/lib/play/catalog";
 import { SCORE_RULES } from "@/lib/play/scoring";
 
-export type NinjaHud = { misses: number; seconds: number; combo: number; blast: number };
+type PowerupHud = { kind: Special; seconds: number; progress: number };
+export type NinjaHud = { misses: number; seconds: number; combo: number; powerups: PowerupHud[] };
 type Half = { target: Target; x: number; y: number; vx: number; vy: number; angle: number; offset: number; side: -1 | 1; life: number };
-type Drop = Point & { vx: number; vy: number; radius: number; life: number; color: string };
 type Stain = Point & { radius: number; life: number; color: string };
-const TRAIL_TIME = 0.12;
 
-export function makeNinjaProgram(mode: NinjaMode, width: number, height: number, showHud: (hud: NinjaHud) => void): GameProgram {
+export function makeNinjaProgram(
+  mode: NinjaMode, width: number, height: number,
+  showHud: (hud: NinjaHud) => void, reportStats: (stats: NinjaStats) => void,
+): GameProgram {
+  const duration = roundSeconds(mode);
   return {
-    width, height, assetPixels: 128, maxDurationMs: SCORE_RULES[mode].maxMs,
-    create(assets, controls, set) {
+    width, height, assetPixels: 128, maxDurationMs: duration === null ? SCORE_RULES[mode].maxMs : duration * 1000,
+    create(assets, controls, set, random) {
       const fruitCount = set.slots.length;
       const bomb = set.extras.bomb ? assets.find(({ id }) => id === set.extras.bomb.id) : undefined;
       const field = { width, height };
-      const game = createNinjaSimulation(mode, field, fruitCount);
-      const trail: (Point & { born: number })[] = [];
+      const game = createNinjaSimulation(mode, field, fruitCount, random);
+      const trail: BladeSample[] = [];
       const halves: Half[] = [];
-      const drops: Drop[] = [];
       const stains: Stain[] = [];
       let activePointer: number | null = null;
       let previous: (Point & { timestamp: number }) | null = null;
-      let seconds = TIMED_SECONDS, combo = 0, misses = 0, blast = 0;
+      let seconds = duration ?? 0, combo = 0, misses = 0;
+      let powerups: PowerupHud[] = [];
       let comboUntil = 0;
       let lastKeyboardCut = -1;
       const aim = { x: width / 2, y: height * 0.55 };
       let keyboard = false;
+      const warned = new WeakSet<Target>();
+      const arcade = mode === "ninja-arcade" || mode === "ninja-daily";
 
-      function publish() { showHud({ misses, seconds, combo, blast }); }
+      function publish() { showHud({ misses, seconds, combo, powerups }); }
+      reportStats(game.stats);
       publish();
 
-      function appendTrail(point: Point) {
-        if (controls.reducedMotion) trail.length = 0;
-        trail.push({ x: point.x, y: point.y, born: game.elapsed });
-        if (trail.length > 32) trail.shift();
+      function appendTrail(point: Point, strength = 1, color?: string) {
+        if (controls.reducedMotion && trail.length > 1) trail.shift();
+        trail.push({ x: point.x, y: point.y, born: performance.now() / 1000, strength, color });
+        if (trail.length > BLADE.trailSamples) trail.shift();
       }
 
-      function slash(from: Point, to: Point, durationMs: number) {
-        const cuts = game.slash(from, to, durationMs);
-        if (!cuts.length) return;
-        let hitBomb = false;
-        let fruitCut = false;
-        for (const { target, direction } of cuts) {
+      function showCuts(cuts: Cut[]) {
+        let color: string | undefined;
+        for (const { target, direction, normal, points, critical, split, regained } of cuts) {
           if (target.bomb) {
-            hitBomb = true;
-            blast++;
+            color = EMBER;
+            if (mode === "ninja-classic") {
+              controls.juice.flash(PRESENTATION.bombFlashMs, target.x, target.y);
+              controls.juice.slowMo(PRESENTATION.bombSlowScale, PRESENTATION.bombSlowMs);
+            } else controls.juice.flash(PRESENTATION.timedBombFlashMs);
+            controls.juice.shake(PRESENTATION.bombShake, PRESENTATION.bombShakeMs);
+            controls.juice.vibrate([25, 35, 45]);
+            controls.sound({ noise: true, decay: 0.2, gain: 1.2 });
+            if (points) controls.juice.floatText(target.x, target.y, String(points));
             continue;
           }
-          fruitCut = true;
-          const color = assets[target.asset]?.color ?? BONE;
-          if (controls.reducedMotion) continue;
-          const nx = -Math.sin(direction), ny = Math.cos(direction);
+          color = target.special ? POWERUPS[target.special].color : assets[target.asset]?.color ?? BONE;
+          controls.sound({ pitch: controls.note() * (critical ? 2 : 1), decay: 0.11, wave: "triangle" });
+          controls.sound({ noise: true, decay: 0.055, gain: 0.24 });
+          controls.juice.vibrate(critical ? 18 : 8);
+          if (critical) controls.juice.hitStop(BLADE.hitStopMs);
+          if (points) controls.juice.floatText(target.x, target.y, critical ? `暴击 +${BLADE.criticalBonus}` : `+${points}`,
+            critical ? "banner" : "score");
+          if (regained) controls.juice.floatText(target.x, target.y - 38, "+1 机会", "banner");
+          controls.juice.burst(target.x, target.y, color, critical ? 14 : 7, 240);
+          if (controls.reducedMotion || !split) continue;
           for (const side of [-1, 1] as const) {
             halves.push({
               target, side, offset: direction - target.angle,
-              x: target.x + nx * side * 3, y: target.y + ny * side * 3,
-              vx: target.vx * 0.48 + nx * side * 185,
-              vy: target.vy * 0.35 + ny * side * 185 - 105,
-              angle: target.angle, life: 0.9,
+              x: target.x + normal.x * side * 3, y: target.y + normal.y * side * 3,
+              vx: target.vx + normal.x * side * PRESENTATION.halfSpeed,
+              vy: target.vy + normal.y * side * PRESENTATION.halfSpeed,
+              angle: target.angle, life: PRESENTATION.halfSeconds,
             });
           }
           if (halves.length > 48) halves.splice(0, halves.length - 48);
-          stains.push({ x: target.x, y: target.y, color, radius: target.radius * 0.38, life: 2 });
+          stains.push({ x: target.x, y: target.y, color, radius: target.radius * 0.38, life: PRESENTATION.stainSeconds });
           if (stains.length > 24) stains.shift();
-          for (let i = 0; i < 7 && drops.length < 120; i++) {
-            const drift = Math.random() * Math.PI * 2;
-            const speed = 90 + Math.random() * 180;
-            drops.push({ x: target.x, y: target.y, color, vx: Math.cos(drift) * speed,
-              vy: Math.sin(drift) * speed - 35, radius: 2.5 + Math.random() * 5, life: 0.42 + Math.random() * 0.25 });
+        }
+        if (game.combo > combo || (game.combo === SCORING.comboStart && comboUntil < game.elapsed)) {
+          const last = cuts.findLast(({ target, points }) => !target.bomb && points > 0);
+          if (last) {
+            const extra = SCORING.comboBonus + Math.max(0, game.combo - SCORING.comboStart) * SCORING.comboExtra;
+            controls.juice.floatText(last.target.x, last.target.y - 44, `连切 ×${game.combo} +${extra}`, "banner");
+            if (game.combo >= PRESENTATION.comboShakeThreshold) controls.juice.shake(PRESENTATION.comboShake, PRESENTATION.comboShakeMs);
           }
-        }
-        if (fruitCut && game.combo) {
           combo = game.combo;
-          comboUntil = game.elapsed + 0.85;
+          comboUntil = game.elapsed + PRESENTATION.comboSeconds;
+          publish();
         }
-        controls.setScore(game.score);
-        controls.sound(hitBomb ? 135 : 430 + Math.min(combo, 8) * 30);
-        if (hitBomb || combo) publish();
-        if (game.roundOver) controls.finish();
+        if (cuts.length) controls.setScore(game.score);
+        return color;
       }
 
-      function advance(point: Point & { timestamp: number }) {
-        if (previous && point.x === previous.x && point.y === previous.y) return;
-        if (previous) slash(previous, point, point.timestamp - previous.timestamp);
-        appendTrail(point);
+      function advance(point: Point & { timestamp: number }, device: BladeDevice) {
+        if (previous && point.x === previous.x && point.y === previous.y) {
+          previous = point;
+          return;
+        }
+        const assist = controls.settings.assist;
+        let strength = 1, color: string | undefined;
+        if (previous) {
+          const duration = Math.max(1, point.timestamp - previous.timestamp);
+          const speed = Math.hypot(point.x - previous.x, point.y - previous.y) * 1000 / duration;
+          strength = Math.min(1, speed / (bladeThreshold(device, assist) * 2));
+          color = showCuts(game.slash(previous, point, duration, { device, assist, timeMs: point.timestamp }));
+        }
+        appendTrail(point, strength, color);
         previous = point;
       }
 
       function clearInput() {
+        showCuts(game.endStroke());
         previous = null;
         activePointer = null;
         trail.length = 0;
@@ -103,16 +131,29 @@ export function makeNinjaProgram(mode: NinjaMode, width: number, height: number,
           aim.y *= nextHeight / field.height;
           game.resize(nextWidth, nextHeight);
           clearInput();
-          halves.length = drops.length = stains.length = 0;
+          halves.length = stains.length = 0;
         },
         step(dt) {
-          game.step(dt);
-          const remaining = Math.ceil(TIMED_SECONDS - game.elapsed);
+          showCuts(game.step(dt));
+          for (const target of game.targets) {
+            if (!target.bomb || target.y - target.radius > field.height || warned.has(target)) continue;
+            warned.add(target);
+            controls.sound({ noise: true, gain: 0.13, attack: 0.03, decay: 0.24 });
+          }
+          const remaining = duration === null ? 0 : Math.max(0, Math.ceil(duration - game.elapsed - 1e-7));
           const nextCombo = game.elapsed < comboUntil ? combo : 0;
-          if (misses !== game.misses || (mode === "ninja-timed" && seconds !== remaining) || combo !== nextCombo) {
+          const steps = PRESENTATION.powerupProgressSteps;
+          const nextPowerups = game.powerups.map(({ kind, remaining }) => ({
+            kind, seconds: Math.ceil(remaining - 1e-7), progress: Math.ceil(remaining / EFFECTS[kind].seconds * steps - 1e-7) / steps,
+          }));
+          const powerChanged = powerups.length !== nextPowerups.length ||
+            nextPowerups.some(({ kind, seconds, progress }, i) =>
+              powerups[i].kind !== kind || powerups[i].seconds !== seconds || powerups[i].progress !== progress);
+          if (misses !== game.misses || seconds !== remaining || combo !== nextCombo || powerChanged) {
             misses = game.misses;
             seconds = remaining;
             combo = nextCombo;
+            powerups = nextPowerups;
             publish();
           }
           for (let i = halves.length - 1; i >= 0; i--) {
@@ -124,32 +165,34 @@ export function makeNinjaProgram(mode: NinjaMode, width: number, height: number,
             h.y += h.vy * dt;
             h.angle += h.side * dt * 4.5;
           }
-          for (let i = drops.length - 1; i >= 0; i--) {
-            const p = drops[i];
-            p.life -= dt;
-            if (p.life <= 0) { drops.splice(i, 1); continue; }
-            p.vy += 330 * dt;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-          }
           for (let i = stains.length - 1; i >= 0; i--) {
             stains[i].life -= dt;
             if (stains[i].life <= 0) stains.splice(i, 1);
           }
-          while (trail.length && trail[0].born < game.elapsed - TRAIL_TIME) trail.shift();
+          const cutoff = performance.now() / 1000 - BLADE.trailSeconds;
+          while (trail.length > 1 && trail[1].born < cutoff) trail.shift();
           if (game.roundOver) controls.finish();
         },
         pointer(event) {
+          const device = bladeDevice(event.pointerType);
           if (event.type === "down" && activePointer === null) {
             keyboard = false;
             activePointer = event.id;
             previous = null;
             trail.length = 0;
-            game.beginStroke();
+            showCuts(game.beginStroke());
           }
-          if (activePointer !== event.id) return;
-          if (event.type !== "cancel") advance({ x: event.x, y: event.y, timestamp: event.timeMs });
+          const hover = activePointer === null && event.type === "move" && device === "mouse" && controls.settings.hoverCut;
+          if (!hover && activePointer !== event.id) return;
+          if (hover) keyboard = false;
+          if (hover && (!previous || event.timeMs - previous.timestamp > BLADE.hoverIdleMs)) {
+            showCuts(game.beginStroke());
+            previous = null;
+            trail.length = 0;
+          }
+          if (event.type !== "cancel") advance({ x: event.x, y: event.y, timestamp: event.timeMs }, device);
           if (event.type === "up" || event.type === "cancel") {
+            showCuts(game.endStroke());
             previous = null;
             activePointer = null;
           }
@@ -161,26 +204,35 @@ export function makeNinjaProgram(mode: NinjaMode, width: number, height: number,
           if (!horizontal && !vertical && !cut) return false;
           if (!down) return true;
           keyboard = true;
-          if (horizontal) aim.x = Math.max(0, Math.min(field.width, aim.x + (key === "ArrowLeft" ? -42 : 42)));
-          if (vertical) aim.y = Math.max(0, Math.min(field.height, aim.y + (key === "ArrowUp" ? -42 : 42)));
-          if (cut && game.elapsed - lastKeyboardCut >= 0.12) {
+          if (horizontal) aim.x = Math.max(0, Math.min(field.width, aim.x + (key === "ArrowLeft" ? -1 : 1) * PRESENTATION.aimStep));
+          if (vertical) aim.y = Math.max(0, Math.min(field.height, aim.y + (key === "ArrowUp" ? -1 : 1) * PRESENTATION.aimStep));
+          if (cut && game.elapsed - lastKeyboardCut >= PRESENTATION.keyboardCooldown) {
             lastKeyboardCut = game.elapsed;
             const from = { x: aim.x - 100, y: aim.y + 32 }, to = { x: aim.x + 100, y: aim.y - 32 };
-            game.beginStroke();
+            showCuts(game.beginStroke());
             trail.length = 0;
             appendTrail(from);
-            appendTrail(to);
-            slash(from, to, 30);
+            const color = showCuts(game.slash(from, to, 30));
+            appendTrail(to, 1, color);
+            showCuts(game.endStroke());
+            previous = null;
           }
           return true;
         },
         paused: clearInput,
         draw(ctx, alpha) {
-          ctx.fillStyle = INK;
-          ctx.fillRect(0, 0, field.width, field.height);
-          ctx.strokeStyle = "#2a2723";
+          drawCuttingFloor(ctx, field.width, field.height);
+          ctx.strokeStyle = "#71414b";
           ctx.lineWidth = 1;
           ctx.strokeRect(9, 9, field.width - 18, field.height - 18);
+          if (arcade && game.elapsed >= MODES.arcadeSeconds - WAVES.finaleSeconds) {
+            ctx.save();
+            ctx.strokeStyle = EMBER;
+            ctx.lineWidth = 5;
+            ctx.globalAlpha = controls.reducedMotion ? 0.65 : 0.55 + 0.35 * Math.sin(game.elapsed * 8);
+            ctx.strokeRect(5, 5, field.width - 10, field.height - 10);
+            ctx.restore();
+          }
           ctx.save();
           for (const s of stains) {
             ctx.globalAlpha = s.life * 0.14;
@@ -188,22 +240,35 @@ export function makeNinjaProgram(mode: NinjaMode, width: number, height: number,
             ctx.beginPath();
             ctx.ellipse(s.x, s.y, s.radius * 1.55, s.radius * 0.75, -0.65, 0, Math.PI * 2);
             ctx.fill();
+            for (let i = 0; i < 6; i++) {
+              const angle = i * 2.4;
+              const distance = s.radius * (1.65 + i * .16);
+              ctx.beginPath();
+              ctx.ellipse(s.x + Math.cos(angle) * distance, s.y + Math.sin(angle) * distance,
+                s.radius * .15, s.radius * .08, angle, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
           ctx.restore();
           for (const target of game.targets) {
             const x = target.prevX + (target.x - target.prevX) * alpha;
             const y = target.prevY + (target.y - target.prevY) * alpha;
             const angle = target.prevAngle + (target.angle - target.prevAngle) * alpha;
-            drawTarget(ctx, target, target.bomb ? bomb : assets[target.asset], x, y, angle);
+            const light = controls.reducedMotion ? 1 : 0.64 + 0.36 * Math.sin(game.elapsed * 13);
+            drawTarget(ctx, target, target.bomb ? bomb : assets[target.asset], x, y, angle, undefined, light);
           }
           for (const h of halves) drawTarget(ctx, h.target, assets[h.target.asset], h.x, h.y, h.angle, h);
           ctx.save();
-          for (const p of drops) {
-            ctx.fillStyle = p.color;
-            ctx.globalAlpha = Math.min(1, p.life * 3);
+          ctx.strokeStyle = EMBER;
+          ctx.lineWidth = 4;
+          for (const { x, y, until } of game.missMarks) {
+            ctx.globalAlpha = controls.reducedMotion ? 1 : Math.min(1, (until - game.elapsed) / SCORING.missMarkSeconds * 2);
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(x - 10, y - 10);
+            ctx.lineTo(x + 10, y + 10);
+            ctx.moveTo(x + 10, y - 10);
+            ctx.lineTo(x - 10, y + 10);
+            ctx.stroke();
           }
           ctx.restore();
           if (keyboard) {
@@ -215,7 +280,7 @@ export function makeNinjaProgram(mode: NinjaMode, width: number, height: number,
             ctx.lineTo(aim.x, aim.y + 12);
             ctx.stroke();
           }
-          drawBlade(ctx, trail, game.elapsed, TRAIL_TIME);
+          drawBlade(ctx, trail, performance.now() / 1000, controls.settings.trail);
         },
       };
     },

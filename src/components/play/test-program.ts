@@ -13,6 +13,11 @@ export const testProgram: GameProgram = {
       stamps.push({ x, y, index: stamps.length % assets.length });
       controls.setScore(stamps.length * 5);
       controls.sound(320 + 35 * (stamps.length % 5));
+      controls.juice.shake(4, 230);
+      controls.juice.hitStop(80);
+      controls.juice.vibrate(15);
+      controls.juice.burst(x, y, assets[stamps.at(-1)!.index].color, 16, 100);
+      controls.juice.floatText(x, y - 24, "+5");
     }
     return {
       step() { ticks++; },

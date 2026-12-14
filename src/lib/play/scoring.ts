@@ -1,10 +1,15 @@
 import { MODE_LABELS, type ScoreMode } from "./catalog";
 
 export const SCORE_RULES: Record<ScoreMode, { maxScore: number; pointsPerSecond: number; maxMs: number }> = {
-  merge: { maxScore: 100_000, pointsPerSecond: 800, maxMs: 3_600_000 },
-  "ninja-classic": { maxScore: 100_000, pointsPerSecond: 150, maxMs: 3_600_000 },
+  merge: { maxScore: 300_000, pointsPerSecond: 2_400, maxMs: 3_600_000 },
+  "ninja-classic": { maxScore: 300_000, pointsPerSecond: 500, maxMs: 3_600_000 },
   "ninja-timed": { maxScore: 9_000, pointsPerSecond: 150, maxMs: 60_000 },
-  "runner-endless": { maxScore: 1_000_000, pointsPerSecond: 400, maxMs: 3_600_000 },
+  "ninja-arcade": { maxScore: 30_000, pointsPerSecond: 500, maxMs: 60_000 },
+  "ninja-zen": { maxScore: 0, pointsPerSecond: 0, maxMs: 90_000 },
+  "runner-endless": { maxScore: 1_500_000, pointsPerSecond: 650, maxMs: 3_600_000 },
+  "merge-daily": { maxScore: 300_000, pointsPerSecond: 2_400, maxMs: 3_600_000 },
+  "ninja-daily": { maxScore: 30_000, pointsPerSecond: 500, maxMs: 60_000 },
+  "runner-daily": { maxScore: 1_500_000, pointsPerSecond: 650, maxMs: 3_600_000 },
   "g1-test": { maxScore: 100, pointsPerSecond: 20, maxMs: 300_000 },
 };
 

@@ -12,6 +12,7 @@ const NAV = [
   { href: "/admin/comments", label: "评论" },
   { href: "/admin/visitors", label: "访客" },
   { href: "/admin/audit", label: "审计日志" },
+  { href: "/admin/bobo", label: "数字馆员" },
 ];
 
 export default async function AdminPanelLayout({

@@ -29,6 +29,13 @@
       "when": 1797054705024,
       "tag": "0003_bored_gravity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797214332058,
+      "tag": "0004_daily_game_scores",
+      "breakpoints": true
     }
   ]
 }

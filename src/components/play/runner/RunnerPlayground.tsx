@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PICKERS } from "@/lib/play/catalog";
+import { playDate } from "@/lib/play/random";
 import type { Leaderboard } from "@/lib/play/scores";
 import { BoboPicker, type ChosenSet } from "../BoboPicker";
 import { GameShell } from "../GameShell";
@@ -9,14 +10,24 @@ import { PlayResult } from "../PlayResult";
 import { playButton, playMeta, ScoreBoard } from "../PlayUI";
 import { COURSE_NAME, STAGE_IDS, STAGES, stageFor, type Course } from "./course";
 import type { RunnerForm } from "./draw";
-import { INITIAL_HUD, makeRunnerProgram } from "./program";
+import { INITIAL_HUD, makeRunnerProgram, type RunnerContinuation } from "./program";
 import { RUNNER_HEIGHT, RUNNER_WIDTH, type RunnerSummary } from "./simulation";
+import { dailyChallenge, type DailyGame } from "../daily";
+import { recordRunnerTasks, runnerDailyTasks, type DailyProgress } from "./dailyTasks";
+import { REWARDS, ROUTE } from "./tuning";
+import type { PlaySettings } from "../settings";
 
 const PROGRESS_KEY = "bobo:play:runner:progress";
 const PORTRAIT = { width: 640, height: RUNNER_HEIGHT };
 const LANDSCAPE = { width: RUNNER_WIDTH, height: RUNNER_HEIGHT };
 const COURSE_IDS = [...STAGE_IDS, "endless"] as const;
-type Progress = { stages: number[]; best: (number | null)[] };
+type Progress = {
+  stages: number[]; best: (number | null)[]; times: (number | null)[];
+  meters: number; longest: number; coins: number; combo: number; bobo: number;
+  coinRecord: { coins: number; distance: number };
+  daily?: DailyProgress;
+};
+const storedNumber = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 const nameOf = (course: Course) => course === "endless" ? COURSE_NAME : STAGES[course].name;
 
@@ -25,22 +36,39 @@ function readProgress(): Progress {
     const stored = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "{}") ?? {};
     return {
       stages: STAGE_IDS.map((i) => [1, 2, 3].includes(stored.stages?.[i]) ? stored.stages[i] : 0),
-      best: COURSE_IDS.map((_, i) => {
-        const score = stored.best?.[i];
-        return Number.isSafeInteger(score) && score >= 0 ? score : null;
-      }),
+      best: COURSE_IDS.map((_, i) => storedNumber(stored.best?.[i])),
+      times: STAGE_IDS.map((i) => storedNumber(stored.times?.[i])),
+      meters: storedNumber(stored.meters) ?? 0,
+      longest: storedNumber(stored.longest) ?? 0,
+      coins: storedNumber(stored.coins) ?? 0,
+      combo: storedNumber(stored.combo) ?? 0,
+      bobo: storedNumber(stored.bobo) ?? 0,
+      coinRecord: { coins: storedNumber(stored.coinRecord?.coins) ?? 0, distance: storedNumber(stored.coinRecord?.distance) ?? 0 },
+      daily: typeof stored.daily?.period === "string" ? {
+        period: stored.daily.period,
+        distance: storedNumber(stored.daily.distance) ?? 0,
+        coins: storedNumber(stored.daily.coins) ?? 0,
+        boosts: storedNumber(stored.daily.boosts) ?? 0,
+      } : undefined,
     };
   } catch {
-    return { stages: [0, 0, 0], best: [null, null, null, null] };
+    return { stages: [0, 0, 0], best: [null, null, null, null], times: [null, null, null],
+      meters: 0, longest: 0, coins: 0, combo: 0, bobo: 0, coinRecord: { coins: 0, distance: 0 } };
   }
 }
 
-function RunnerRound({ course, form, chosen, best, named, repick, onScored, onFinish, onAdvance }: {
+function RunnerRound({ course, form, chosen, best, bestTime, named, repick, onScored, onFinish, onAdvance, period, taskPeriod, trails, coinRecord, longest }: {
   course: Course;
   form: RunnerForm;
   chosen: ChosenSet;
   best: number | null;
+  bestTime: number | null;
   named: boolean;
+  period?: string;
+  taskPeriod?: string;
+  trails: readonly PlaySettings["trail"][];
+  coinRecord: Progress["coinRecord"];
+  longest: number;
   repick: () => void;
   onScored: (board: Leaderboard) => void;
   onFinish: (summary: RunnerSummary) => void;
@@ -48,15 +76,35 @@ function RunnerRound({ course, form, chosen, best, named, repick, onScored, onFi
 }) {
   const [portrait, setPortrait] = useState(false);
   const [hud, setHud] = useState(INITIAL_HUD);
-  const [result, setResult] = useState<{ summary: RunnerSummary; record: boolean } | null>(null);
+  const [result, setResult] = useState<{
+    summary: RunnerSummary; continuation: RunnerContinuation; settled: boolean; coinRecord: boolean;
+  } | null>(null);
   const roundRef = useRef<HTMLDivElement>(null);
-  const callbacks = useRef({ onFinish, best });
-  useEffect(() => { callbacks.current = { onFinish, best }; }, [onFinish, best]);
-  const program = useMemo(() => makeRunnerProgram(course, form, setHud, (summary) => {
-    const previousBest = callbacks.current.best;
-    setResult({ summary, record: previousBest === null || summary.score > previousBest });
-    callbacks.current.onFinish(summary);
-  }), [course, form]);
+  const callbacks = useRef({ onFinish, coinRecord, longest });
+  const settled = useRef(false);
+  useEffect(() => { callbacks.current = { onFinish, coinRecord, longest }; }, [onFinish, coinRecord, longest]);
+  const program = useMemo(() => makeRunnerProgram(course, form, setHud, (summary, continuation) => {
+    settled.current = !continuation.checkpoint && !continuation.revive;
+    setResult({ summary, continuation, settled: settled.current, coinRecord: summary.coins > callbacks.current.coinRecord.coins });
+    if (settled.current) callbacks.current.onFinish(summary);
+  }, {
+    daily: !!period, get recordDistance() { return period || course !== "endless" ? undefined : callbacks.current.longest; },
+  }), [course, form, period]);
+  const tasks = taskPeriod ? runnerDailyTasks(taskPeriod) : [];
+
+  function settle() {
+    if (!result || settled.current) return;
+    settled.current = true;
+    callbacks.current.onFinish(result.summary);
+    setResult({ ...result, settled: true });
+  }
+
+  function resumeRun(resume: (restore: () => void) => void, restore?: () => void) {
+    if (!restore || settled.current) return;
+    settled.current = true;
+    setResult(null);
+    resume(restore);
+  }
 
   useEffect(() => {
     const query = matchMedia("(max-width: 639px) and (orientation: portrait)");
@@ -71,28 +119,52 @@ function RunnerRound({ course, form, chosen, best, named, repick, onScored, onFi
     <div ref={roundRef} className="scroll-mt-12 space-y-2">
       {portrait && <p className="text-xs text-bone-dim">横屏可以看见更远的障碍。</p>}
       <GameShell chosen={chosen} program={program} best={best} field={portrait ? PORTRAIT : LANDSCAPE}
-        instructions="左半屏轻点跳跃，右半屏轻点滑铲，也可上下滑。键盘用空格或 ↑ 跳、↓ 滑铲。"
+        touchControls={[{ key: "ArrowUp", label: "↑ 长按跳高" }, { key: "ArrowDown", label: "↓ 按住滑铲" }]}
+        challenge={period ? dailyChallenge("runner", period) : undefined}
+        trails={trails}
+        instructions={course === 0
+          ? "跟着金币跳过障碍。轻点跳跃侧或上滑，也可按空格、↑ 或 W。能量满后双点同侧或按 Shift 冲刺。"
+          : "左侧轻点跳跃，右侧轻点或按住滑铲，也可上下滑。设置可交换两侧。键盘用空格、↑ 或 W 跳，↓ 或 S 滑铲。能量满后双点同侧或按 Shift 冲刺。"}
         onRepick={repick}
         hud={
           <div className={`flex min-h-5 flex-wrap gap-x-4 gap-y-1 tabular-nums ${playMeta}`}>
             <span>{nameOf(course)}</span>
-            <span>距离 {hud.distance}{course !== "endless" ? ` / ${stageFor(course).goal / 10}` : ""} 米</span>
-            <span>金币 {hud.coins}</span>
+            <span>距离 {hud.distance}{course !== "endless" ? ` / ${stageFor(course).goal / ROUTE.unitPerMeter}` : ""} 米</span>
+            <span>金币 {hud.balance}</span>
+            <div className="grid gap-0.5">能量 {hud.energy} / {REWARDS.fullEnergy}
+              <progress aria-label="冲刺能量" className="h-1 w-full accent-vermilion" max={REWARDS.fullEnergy} value={hud.energy} />
+            </div>
+            {hud.combo > 1 && <span>{hud.combo} 连击 · ×{hud.comboTier}</span>}
+            <span aria-label={`BOBO 已收集 ${hud.letters.length} 个字母`}>
+              <span className="text-vermilion">{hud.letters}</span>{"BOBO".slice(hud.letters.length)}
+            </span>
             {hud.magnet > 0 && <span>磁铁 {Math.ceil(hud.magnet)} 秒</span>}
             {hud.shield && <span>护盾</span>}
             {hud.boost > 0 && <span>冲刺 {Math.ceil(hud.boost)} 秒</span>}
           </div>
         }
-        renderResult={(round, replay) => result && (
+        renderResult={(round, replay, resume) => result && (result.settled ? (
           <PlayResult chosen={chosen} round={round} named={named} replay={replay} repick={repick} onScored={onScored}
-            mode={course === "endless" ? "runner-endless" : undefined}
+            mode={period ? "runner-daily" : course === "endless" ? "runner-endless" : undefined}
+            stats={[
+              ["距离", `${result.summary.distance} 米`],
+              ["收集金币", course === "endless" ? result.summary.coins : `${result.summary.coins} / ${result.summary.totalCoins}`],
+              ["最高连击", result.summary.bestCombo], ["险过", result.summary.nearMisses],
+              ["冲刺", result.summary.boosts], ["撞碎障碍", result.summary.broken],
+              ["集齐 BOBO", result.summary.bobo], ["复活", result.summary.revived ? "1 次" : "0 次"],
+            ]}
             details={
               <div className="space-y-3">
-                <p className={playMeta}>
-                  {result.summary.cleared ? "通关" : "本次奔跑结束"} · {result.summary.distance} 米 · 金币 {result.summary.coins}
-                  {course !== "endless" && ` / ${result.summary.totalCoins}`}
-                  {result.record ? " · 新纪录" : " · 未超过纪录"}
-                </p>
+                {result.coinRecord && <p className={playMeta}>单局金币新纪录 · {result.summary.coins}</p>}
+                {tasks.length > 0 && <ul className={playMeta}>
+                  {tasks.map(({ key, label, goal }) => <li key={key}>
+                    {label} {Math.min(result.summary[key], goal)} / {goal}{result.summary[key] >= goal && " · 完成"}
+                  </li>)}
+                </ul>}
+                {result.summary.cleared && <p className={playMeta}>
+                  通关 {(result.summary.timeMs / 1000).toFixed(2)} 秒
+                  {bestTime !== null && ` · 最快 ${(bestTime / 1000).toFixed(2)} 秒`}
+                </p>}
                 {result.summary.cleared && (
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="text-vermilion" aria-label={`获得 ${result.summary.stars} 星`}>
@@ -105,34 +177,65 @@ function RunnerRound({ course, form, chosen, best, named, repick, onScored, onFi
                 )}
               </div>
             } />
-        )}
+        ) : (
+          <section aria-label="继续或结算" className="space-y-2 border-t border-hair pt-3">
+            <p className={playMeta}>本次跑了 {result.summary.distance} 米，得分 {round.score}</p>
+            <div className="flex flex-wrap gap-2">
+              {result.continuation.checkpoint && <button type="button" className={playButton}
+                onClick={() => resumeRun(resume, result.continuation.checkpoint)}>从检查点继续 · 少一颗星</button>}
+              {result.continuation.revive && <button type="button" className={playButton}
+                onClick={() => resumeRun(resume, result.continuation.revive)}>花 {REWARDS.reviveCoins} 金币复活</button>}
+              <button type="button" className={playButton} onClick={settle}>结束并结算</button>
+            </div>
+          </section>
+        ))}
       />
     </div>
   );
 }
 
-export default function RunnerPlayground({ shareCode, tags, initialBoard, named }: {
+export default function RunnerPlayground({ shareCode, tags, initialBoard, named, daily }: {
   shareCode: string | null;
   tags: { slug: string; name: string }[];
   initialBoard: Leaderboard;
   named: boolean;
+  daily?: DailyGame;
 }) {
   const [course, setCourse] = useState<Course>(0);
   const [form, setForm] = useState<RunnerForm>("run");
   const [chosen, setChosen] = useState<ChosenSet | null>(null);
   const [board, setBoard] = useState(initialBoard);
+  const [period, setPeriod] = useState<string>();
+  const [dailyBoard, setDailyBoard] = useState(daily?.board);
   const [progress, setProgress] = useState(readProgress);
   const index = COURSE_IDS.indexOf(course);
   const localBest = progress.best[index];
   const best = course === "endless" && board.mine ? Math.max(localBest ?? 0, board.mine.score) : localBest;
+  const trails = ["", ...REWARDS.trails.filter(([, meters]) => progress.meters >= meters).map(([trail]) => trail)] as const;
 
   function save(summary: RunnerSummary) {
     const stored = readProgress();
-    const next = {
-      stages: STAGE_IDS.map((i) => Math.max(stored.stages[i], progress.stages[i], course === i ? summary.stars : 0)),
+    const taskPeriod = playDate();
+    const previousDaily = stored.daily?.period === taskPeriod ? stored.daily : progress.daily;
+    const priorRecord = stored.coinRecord.coins >= progress.coinRecord.coins ? stored.coinRecord : progress.coinRecord;
+    const coinRecord = summary.coins > priorRecord.coins ? { coins: summary.coins, distance: summary.distance } : priorRecord;
+    const next: Progress = {
+      stages: STAGE_IDS.map((i) => Math.max(stored.stages[i], progress.stages[i], !period && course === i ? summary.stars : 0)),
       best: COURSE_IDS.map((_, i) => {
-        const scores = [stored.best[i], progress.best[i], i === index ? summary.score : null];
+        const scores = [stored.best[i], progress.best[i], !period && i === index ? summary.score : null];
         return scores.every((score) => score === null) ? null : Math.max(...scores.map((score) => score ?? 0));
+      }),
+      meters: Math.max(stored.meters, progress.meters) + summary.distance,
+      longest: Math.max(stored.longest, progress.longest, summary.distance),
+      coins: Math.max(stored.coins, progress.coins) + summary.coins,
+      combo: Math.max(stored.combo, progress.combo, summary.bestCombo),
+      bobo: Math.max(stored.bobo, progress.bobo) + summary.bobo,
+      coinRecord,
+      daily: recordRunnerTasks(taskPeriod, summary, previousDaily),
+      times: STAGE_IDS.map((i) => {
+        const candidates = [stored.times[i], progress.times[i], course === i && summary.cleared ? summary.timeMs : null]
+          .filter((value) => value !== null);
+        return candidates.length ? Math.min(...candidates) : null;
       }),
     };
     setProgress(next);
@@ -150,10 +253,29 @@ export default function RunnerPlayground({ shareCode, tags, initialBoard, named 
               return <button key={id} type="button" disabled={locked} aria-pressed={course === id}
                 className={`${playButton} ${course === id ? "border-vermilion" : ""}`} onClick={() => setCourse(id)}>
                 {nameOf(id)}{locked ? " · 未解锁" : progress.stages[i] ? ` · ${"★".repeat(progress.stages[i])}` : ""}
+                {id !== "endless" && progress.times[id] !== null && ` · ${(progress.times[id] / 1000).toFixed(2)} 秒`}
               </button>;
             })}
+            {daily?.chosen && <button type="button" className={playButton} onClick={() => {
+              setCourse("endless"); setPeriod(daily.period); setChosen(daily.chosen);
+            }}>今日挑战</button>}
           </div>
         </fieldset>
+        <p className={playMeta}>
+          累计 {(progress.meters / 1000).toFixed(2)} 公里 · 最远 {progress.longest} 米 · 金币 {progress.coins}
+          {" · "}单局最多 {progress.coinRecord.coins} 金币 · 最高 {progress.combo} 连击 · BOBO {progress.bobo} 次 · 尾迹 {trails.length - 1} / {REWARDS.trails.length}
+        </p>
+        {daily && <div className="space-y-2">
+          <ul className={playMeta} aria-label="今日任务">
+            {runnerDailyTasks(daily.period).map(({ key, label, goal }) => {
+              const value = progress.daily?.period === daily.period ? progress.daily[key] : 0;
+              return <li key={key}>{label} {Math.min(value, goal)} / {goal}{value >= goal && " · ✓ 完成"}</li>;
+            })}
+          </ul>
+          {progress.daily?.period === daily.period && runnerDailyTasks(daily.period).every(({ key, goal }) =>
+            (progress.daily?.[key] ?? 0) >= goal) &&
+            <span className="inline-block border border-vermilion px-2 py-0.5 text-sm text-vermilion">今日全勤</span>}
+        </div>}
         <fieldset>
           <legend className="mb-2 font-serif text-xl">选择形态</legend>
           <div className="flex gap-2">
@@ -165,10 +287,13 @@ export default function RunnerPlayground({ shareCode, tags, initialBoard, named 
         </fieldset>
         <BoboPicker game="runner" config={PICKERS.runner} tags={tags} shareCode={shareCode} onChoose={setChosen} />
       </div>
-      {chosen && <RunnerRound key={course} chosen={chosen} course={course} form={form} best={best} named={named}
-        repick={() => setChosen(null)} onScored={setBoard} onFinish={save}
+      {chosen && <RunnerRound key={`${course}:${period ?? "local"}`} chosen={chosen} course={course} form={period ? "run" : form}
+        best={period ? dailyBoard?.mine?.score ?? null : best} trails={trails} coinRecord={progress.coinRecord} taskPeriod={daily?.period}
+        longest={progress.longest}
+        bestTime={course === "endless" ? null : progress.times[course]} named={named} period={period}
+        repick={() => { setChosen(null); setPeriod(undefined); }} onScored={period ? setDailyBoard : setBoard} onFinish={save}
         onAdvance={() => setCourse(COURSE_IDS[Math.min(index + 1, COURSE_IDS.length - 1)])} />}
-      <ScoreBoard title="波波酷跑 · 无尽排行榜" board={board} />
+      <ScoreBoard title={period ? "波波酷跑 · 今日挑战" : "波波酷跑 · 无尽排行榜"} board={period && dailyBoard ? dailyBoard : board} />
     </>
   );
 }

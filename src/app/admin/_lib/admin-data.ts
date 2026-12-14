@@ -4,6 +4,7 @@ import {
   assets,
   auditLog,
   items,
+  visitors,
   type ItemKind,
   type ItemStatus,
 } from "../../../lib/db/schema";
@@ -34,7 +35,12 @@ function attachThumbs(rows: (typeof items.$inferSelect)[]): AdminItemRow[] {
   for (const asset of assetRows) {
     if (asset.role === "thumb") thumbs.set(asset.itemId, asset.key);
   }
-  return rows.map((row) => ({ ...row, thumbFile: thumbs.get(row.id) ?? "orig" }));
+  const visitorIds = [...new Set(rows.flatMap((row) => row.uploaderVisitorId ? [row.uploaderVisitorId] : []))];
+  const names = new Map(visitorIds.length ? getDb().select({ id: visitors.id, name: visitors.name })
+    .from(visitors).where(inArray(visitors.id, visitorIds)).all().map(({ id, name }) => [id, name]) : []);
+  return rows.map((row) => ({ ...row, thumbFile: thumbs.get(row.id) ?? "orig",
+    uploaderName: (row.uploaderVisitorId ? names.get(row.uploaderVisitorId) : null) ?? row.uploaderName,
+  }));
 }
 
 /** Moderation queue: newest pending items first. */

@@ -20,6 +20,8 @@ it("ranks 20 unique best scores, breaks ties by first achievement and reports th
       { ...base, id: "lower", visitorId: "v0", score: 1, createdAt: 23 },
       { ...base, id: "tie", visitorId: "v1", score: 100, createdAt: 24 },
       { ...base, id: "other", game: "merge", visitorId: "v21", score: 990, createdAt: 25 },
+      { ...base, id: "daily", game: "merge-daily", period: "2026-12-14", assisted: true, visitorId: "v21", score: 10, createdAt: 26 },
+      { ...base, id: "yesterday", game: "merge-daily", period: "2026-12-13", visitorId: "v21", score: 80, createdAt: 27 },
     ]).run();
     const board = getLeaderboard("g1-test", "v21", db);
     expect(board.top).toHaveLength(20);
@@ -29,6 +31,7 @@ it("ranks 20 unique best scores, breaks ties by first achievement and reports th
     ]);
     expect(board.mine).toEqual({ rank: 22, name: "访客 21", score: 79 });
     expect(getLeaderboard("merge", null, db).top).toEqual([{ rank: 1, name: "访客 21", score: 990 }]);
+    expect(getLeaderboard("merge-daily", null, db, "2026-12-14").top).toEqual([{ rank: 1, name: "访客 21", score: 10, assisted: true }]);
   } finally {
     sqlite.close();
   }

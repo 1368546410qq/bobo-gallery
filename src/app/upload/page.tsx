@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { env } from "../../lib/env";
+import { getVisitor } from "../../lib/visitor";
 import { UploadForm } from "./upload-form";
 
 export const metadata: Metadata = { title: "投稿" };
 
-export default function UploadPage() {
+export default async function UploadPage() {
+  const visitor = await getVisitor();
   return (
     <main className="mx-auto w-full max-w-3xl px-5 py-14">
       <p className="font-mono-label text-[11px] uppercase tracking-[0.3em] text-bone-dim">
@@ -18,7 +20,7 @@ export default function UploadPage() {
         所有投稿先进待审队列，管理员通过后才会出现在公开墙上。
       </p>
 
-      <UploadForm maxMb={env.MAX_UPLOAD_MB} maxFiles={10} />
+      <UploadForm maxMb={env.MAX_UPLOAD_MB} maxFiles={10} visitorName={visitor?.name ?? null} />
 
       <footer className="mt-10 flex items-center justify-between border-t border-hair pt-4 text-xs text-bone-dim">
         <span>只保存图片本身与上传者昵称；IP 地址只以单向哈希形式留档，用于配额与风控。</span>

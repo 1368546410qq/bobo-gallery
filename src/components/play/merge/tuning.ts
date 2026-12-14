@@ -1,0 +1,65 @@
+export const MERGE = {
+  cooldown: 0.5,
+  dropGrace: 1,
+  dangerLimit: 2,
+  urgentWarning: 0.7,
+  touchLift: 70,
+  swipeCancel: 32,
+  keyTap: 8,
+  keySpeed: 115,
+  keyMaxSpeed: 560,
+  keyAcceleration: 1000,
+  attract: 0.09,
+  growth: 0.18,
+  density: 0.0012,
+  sizeDensityBonus: 0.2,
+  sleepThreshold: 36,
+  maxMergeSpeed: 4,
+  chainWindow: 1.5,
+  chainCap: 3,
+  chainStep: 0.5,
+  energyMax: 100,
+  energyPerLevel: 5,
+  maxDrought: 3,
+  maxRun: 3,
+  assistDangerLimit: 4,
+  zenClearFraction: 0.5,
+  dailyLevels: 8,
+  streakDays: 7,
+  achievementChain: 5,
+  achievementScore: 3000,
+  achievementMerges: 20,
+  achievementPowers: 3,
+} as const;
+
+export const BODY = {
+  minRadius: 18,
+  maxRadius: 150,
+  spawnInset: 8,
+  wallSize: 96,
+  wallExtension: 720,
+  positionIterations: 10,
+  velocityIterations: 8,
+  substeps: 2,
+  gravity: 0.00165,
+  wallFriction: 0.28,
+  wallRestitution: 0.05,
+  restitution: 0.10,
+  friction: 0.26,
+  frictionStatic: 0.44,
+  frictionAir: 0.007,
+  slop: 0.1,
+  circleSides: 32,
+  inheritVelocity: 0.35,
+  shakeSpeedX: 2.5,
+  shakeSpeedY: -3,
+} as const;
+
+export const DRAW = { pool: 5, popMaxLevel: 3, largestBonus: 10 } as const;
+
+export const FEEDBACK = {
+  bigLevel: 6, bigVibration: 15, topVibration: [30, 40, 60], topPauseMs: 80, topSlowScale: 0.35, topSlowMs: 400,
+  topFlashMs: 220, warningVibration: 12, growthStart: 0.6, growthPeak: 1.08, growthPeakPhase: 0.72,
+} as const;
+
+export type MergeMode = "classic" | "daily" | "zen";

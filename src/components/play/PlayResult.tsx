@@ -10,8 +10,9 @@ import type { ChosenSet } from "./BoboPicker";
 import type { RoundResult } from "./GameShell";
 import { playButton, playField, playMeta } from "./PlayUI";
 
-export function PlayResult({ chosen, round, named, replay, repick, onScored, mode, details }: {
+export function PlayResult({ chosen, round, named, replay, repick, onScored, mode, details, stats }: {
   mode?: ScoreMode; details?: ReactNode;
+  stats?: readonly (readonly [string, ReactNode])[];
   chosen: ChosenSet; round: RoundResult; named: boolean;
   replay: () => void; repick: () => void;
   onScored: (board: Leaderboard) => void;
@@ -27,7 +28,7 @@ export function PlayResult({ chosen, round, named, replay, repick, onScored, mod
     if (!mode || pending || submitted) return;
     setPending(true);
     try {
-      const result = await submitGameScore(mode, round.score, round.durationMs, code);
+      const result = await submitGameScore(mode, round.score, round.durationMs, code, round.period, round.assisted);
       if (result.ok) {
         setSubmitted(true);
         onScored(result.board);
@@ -55,8 +56,15 @@ export function PlayResult({ chosen, round, named, replay, repick, onScored, mod
 
   return (
     <section aria-label="本局结算" className="space-y-3 border-t border-hair pt-4">
-      <h2 className="font-serif text-xl">本局结算 · {round.score} 分</h2>
+      <h2 className="font-serif text-xl">本局结算 · {round.score} 分
+        {round.newRecord && <span className="play-record-stamp ml-3 inline-block border border-vermilion px-1.5 py-0.5 align-middle text-xs text-vermilion">新纪录</span>}
+      </h2>
       {details}
+      {stats && <dl className="grid grid-cols-2 gap-x-5 gap-y-2 border-y border-hair py-3 tabular-nums">
+        {stats.map(([label, value]) => <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+          <dt className={playMeta}>{label}</dt><dd>{value}</dd>
+        </div>)}
+      </dl>}
       <p className={playMeta}>用时 {(round.durationMs / 1000).toFixed(1)} 秒 · 本局标本</p>
       <ul className="flex flex-wrap gap-3">
         {chosen.items.map((item) => (

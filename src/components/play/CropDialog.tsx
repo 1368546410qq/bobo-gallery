@@ -24,7 +24,8 @@ export function CropDialog({ src, name, initial, onSave, onClose }: {
     <dialog ref={dialog} onClose={onClose} aria-labelledby="bobo-crop-title"
       className="m-auto max-h-[90dvh] w-[min(24rem,calc(100%_-_2rem))] overflow-auto border border-hair bg-ink-2 p-5 text-bone backdrop:bg-ink/80">
       <h2 id="bobo-crop-title" className="mb-4 font-serif text-xl">裁剪 · {name}</h2>
-      <div className="relative mx-auto aspect-square w-48 max-w-full touch-none overflow-hidden rounded-full border border-hair bg-ink"
+      <p className="mb-3 text-sm text-bone-dim">拖动图片调整位置，或用下方滑块微调。</p>
+      <div className="relative mx-auto aspect-square w-48 max-w-full touch-none cursor-grab overflow-hidden rounded-full border border-hair bg-ink active:cursor-grabbing"
         onPointerDown={(event) => {
           if (!size) return;
           event.currentTarget.setPointerCapture(event.pointerId);

@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "./db/schema";
+import { getDailySet } from "./play/daily";
 import { COVER_SETTING_KEY, HOME_COVERS_SETTING_KEY, arePublicItems, decodeCursor, getCoverItemIds, listHomeCovers, listPickerItems, listReaderMetadata, listCollectionWall, listWall, listWallIndex, listCanvasItems, type WallQuery } from "./query";
 
 const { items, assets, likes, visitors, tags, itemTags, collections, collectionItems, settings } = schema;
@@ -67,6 +68,19 @@ it("returns only public stills for the picker and ranks by likes without pinning
   expect(arePublicItems(["a", "b"])).toBe(true);
   expect(arePublicItems(["a", "deleted"])).toBe(false);
   expect(arePublicItems(["pending"])).toBe(false);
+});
+
+it("keeps a day's ranked daily selection when likes change and recomputes it the next day", () => {
+  const day = "2026-12-14";
+  const daily = getDailySet("runner", day);
+  expect(daily?.set.slots[0]?.id).toBe("a");
+  db.delete(likes).where(eq(likes.itemId, "a")).run();
+  try {
+    expect(getDailySet("runner", day)?.set).toEqual(daily?.set);
+    expect(getDailySet("runner", "2026-12-15")?.set.slots[0]?.id).toBe("b");
+  } finally {
+    db.insert(likes).values({ itemId: "a", visitorId: "v", createdAt: 2 }).run();
+  }
 });
 
 function pagedIds(filters: WallQuery, limit = 3): string[] {

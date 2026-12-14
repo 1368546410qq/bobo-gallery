@@ -119,6 +119,28 @@ describe("PUT /api/upload", () => {
     expect(payload.error).toContain("不支持的文件类型");
     expect(readdirSync(tmpDir)).toHaveLength(0);
   });
+
+  it("uses the named visitor from a signed cookie as the upload credit", async () => {
+    const { SignJWT } = await import("jose");
+    const { default: sharp } = await import("sharp");
+    const { getDb } = await import("../../../lib/db/client");
+    const { visitors, items } = await import("../../../lib/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { appSecret } = await import("../../../lib/env");
+    const id = "vis_upload_test";
+    getDb().insert(visitors).values({ id, name: "署名访客", createdAt: 1, lastSeenAt: 1 }).run();
+    const token = await new SignJWT({ kind: "visitor" }).setProtectedHeader({ alg: "HS256" })
+      .setSubject(id).setExpirationTime("1h").sign(new TextEncoder().encode(appSecret()));
+    const png = await sharp({ create: { width: 12, height: 10, channels: 3, background: "#ab429c" } }).png().toBuffer();
+    const response = await PUT(putRequest(new Uint8Array(png), {
+      "x-file-name": "signed.png", "x-uploader-name": "ignored", cookie: "test=1; bobo_visitor=" + token,
+    }));
+    expect(response.status).toBe(200);
+    const { itemId } = await response.json();
+    expect(getDb().select().from(items).where(eq(items.id, itemId)).get()).toMatchObject({
+      uploaderVisitorId: id, uploaderName: "署名访客",
+    });
+  });
 });
 
 describe("upload quota", () => {

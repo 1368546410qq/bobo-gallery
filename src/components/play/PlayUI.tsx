@@ -23,9 +23,11 @@ export function ScoreBoard({ title, board }: { title: string; board: Leaderboard
       <p className={playMeta}>我的最好成绩：{board.mine ? `${board.mine.score} 分 · 第 ${board.mine.rank} 名` : "—"}</p>
       {board.top.length ? (
         <ol aria-label={`${title}前 20 名`} className="space-y-1">
-          {board.top.map(({ rank, name, score }) => (
+          {board.top.map(({ rank, name, score, assisted }) => (
             <li key={rank} className="flex items-baseline justify-between gap-4 text-sm">
-              <span className="min-w-0 break-all"><span className={playMeta}>№{rank} </span>{name}</span>
+              <span className="min-w-0 break-all"><span className={playMeta}>№{rank} </span>{name}
+                {assisted && <span title="辅助模式" className="ml-2 border border-hair px-1 text-xs text-bone-dim">辅</span>}
+              </span>
               <span className="shrink-0 tabular-nums">{score}</span>
             </li>
           ))}

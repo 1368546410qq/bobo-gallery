@@ -33,8 +33,3 @@ export function WallModeToggle() {
     </span>
   );
 }
-
-export function ScreeningButton() {
-  const { startScreening } = useWall();
-  return <button type="button" className="bar-quiet shrink-0" onClick={() => startScreening()} aria-label="开始放映">放映</button>;
-}

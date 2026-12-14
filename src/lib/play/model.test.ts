@@ -41,4 +41,14 @@ describe("score plausibility", () => {
       expect(validScore(mode, score, ms)).toBe(false);
     }
   });
+
+  it("accepts sustained combo scores while rejecting impossible bursts and daily time overruns", () => {
+    expect(validScore("merge", 450, 600)).toBe(true);
+    expect(validScore("merge", 300_001, 600_000)).toBe(false);
+    expect(validScore("merge-daily", 12_000, 1_000)).toBe(false);
+    expect(validScore("ninja-arcade", 14_000, 60_000)).toBe(true);
+    expect(validScore("ninja-daily", 100, 60_001)).toBe(false);
+    expect(validScore("runner-endless", 1_450, 3_000)).toBe(true);
+    expect(validScore("runner-daily", 5_000, 1_000)).toBe(false);
+  });
 });

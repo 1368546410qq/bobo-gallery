@@ -18,8 +18,10 @@ import { SortToggle } from "@/components/site/SortToggle";
 import { NameGate } from "@/components/social/NameGate";
 import { HomeWall } from "@/components/wall/Wall";
 import { WallProvider } from "@/components/wall/WallProvider";
-import { ScreeningButton, WallFilterLink, WallModeToggle } from "@/components/wall/WallControls";
+import { WallFilterLink, WallModeToggle } from "@/components/wall/WallControls";
 import { wallHref } from "@/components/wall/format";
+import BoboGuide from "@/components/site/BoboGuide";
+import { getGuideConfig } from "@/lib/bobo-guide";
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +100,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           <SearchField current={filters} />
           <SortToggle current={filters} />
           <WallModeToggle />
-          <ScreeningButton />
+          <BoboGuide configured={Boolean(getGuideConfig().sealedKey)} />
           <BarSep />
           <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
 

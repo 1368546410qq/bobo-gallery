@@ -68,7 +68,7 @@ function uploadOne(entry: Entry, nickname: string, onProgress: (percent: number)
   });
 }
 
-export function UploadForm({ maxMb, maxFiles }: { maxMb: number; maxFiles: number }) {
+export function UploadForm({ maxMb, maxFiles, visitorName }: { maxMb: number; maxFiles: number; visitorName: string | null }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,7 +79,7 @@ export function UploadForm({ maxMb, maxFiles }: { maxMb: number; maxFiles: numbe
   function toEntry(file: File): Entry {
     const tooBig = file.size > maxBytes;
     return {
-      id: crypto.randomUUID(),
+      id: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-"),
       file,
       name: file.name,
       title: "",
@@ -134,7 +134,9 @@ export function UploadForm({ maxMb, maxFiles }: { maxMb: number; maxFiles: numbe
 
   return (
     <div className="mt-8 space-y-5">
-      <label className="block text-sm text-bone-dim">
+      {visitorName ? <p className="border border-hair px-3 py-2 text-sm text-bone-dim">
+        投稿署名 <strong className="ml-2 text-bone">{visitorName}</strong>
+      </p> : <label className="block text-sm text-bone-dim">
         昵称（选填）
         <input
           value={nickname}
@@ -143,7 +145,7 @@ export function UploadForm({ maxMb, maxFiles }: { maxMb: number; maxFiles: numbe
           placeholder="想让墙上显示的名字"
           className="mt-1 w-full border border-hair bg-ink-2 px-3 py-2 text-sm text-bone outline-none placeholder:text-bone-dim focus:border-bone-dim"
         />
-      </label>
+      </label>}
 
       <div
         onDragOver={(event) => {

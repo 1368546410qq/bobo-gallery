@@ -16,12 +16,35 @@ import { consume } from "./ratelimit";
 import { storage } from "./storage";
 import { ipHashFromHeaders } from "./upload-guard";
 import { normalizeName } from "./visitor";
+import { BOBO_GUIDE_SETTING, getGuideConfig, sealGuideKey } from "./bobo-guide";
 
 type ActionState = { ok: boolean; message: string } | null;
 
 const LOGIN_ATTEMPT_LIMIT = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_BATCH = 200;
+
+export async function saveBoboGuideAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const model = String(form.get("model") ?? "").trim();
+  const skill = String(form.get("skill") ?? "").trim();
+  const key = String(form.get("key") ?? "").trim();
+  if (!/^[a-z0-9._-]{1,80}$/i.test(model) || !skill || skill.length > 12000 || key.length > 256 || /\s/.test(key)) {
+    redirect("/admin/bobo?invalid=1");
+  }
+  const clear = form.has("clearKey");
+  const db = getDb();
+  db.transaction((tx) => {
+    const sealedKey = clear ? undefined : key ? sealGuideKey(key) : getGuideConfig().sealedKey;
+    const value = JSON.stringify({ model, skill, sealedKey });
+    tx.insert(settings).values({ key: BOBO_GUIDE_SETTING, value })
+      .onConflictDoUpdate({ target: settings.key, set: { value } }).run();
+    tx.insert(auditLog).values({ id: newAuditId(), actorKind: "admin", action: "bobo_guide_config",
+      detail: JSON.stringify({ model, keyChanged: !!key || clear }), createdAt: Date.now() }).run();
+  });
+  revalidatePath("/");
+  redirect("/admin/bobo?saved=1");
+}
 
 /** Every mutation re-checks the session; the UI is never the guard. */
 async function requireAdmin(): Promise<AdminSession> {

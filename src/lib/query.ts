@@ -392,11 +392,12 @@ export type PickerItem = Pick<WallIndexItem, "id" | "name"> & {
 };
 
 /** Picker ranking intentionally does not pin covers. Never fall back to a moving original. */
-export function listPickerItems(filters: WallFilters = {}): PickerItem[] {
+export function listPickerItems(filters: WallFilters = {}, options?: { ids?: string[]; limit?: number }): PickerItem[] {
   const { id, name, kind, storageKey, thumbKey } = wallIndexFields;
-  return getDb().select({ id, name, kind, storageKey, thumbKey,
+  const query = getDb().select({ id, name, kind, storageKey, thumbKey,
     previewKey: indexAssetKey("preview"), posterKey: indexAssetKey("poster"), likeCount: wallLikeCount,
-  }).from(items).where(publicConditions(filters)).orderBy(...wallOrder(filters)).all()
+  }).from(items).where(and(publicConditions(filters), options?.ids && inArray(id, options.ids))).orderBy(...wallOrder(filters));
+  return (options?.limit === undefined ? query : query.limit(options.limit)).all()
     .map((row) => {
       const still = row.kind === "image" ? row.previewKey || row.thumbKey || "orig" : row.posterKey || row.thumbKey;
       return { id: row.id, name: row.name, likeCount: row.likeCount,

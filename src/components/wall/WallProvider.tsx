@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { toggleLikeAction } from "@/lib/social-actions";
 import type { WallItem, WallPage } from "@/lib/query";
@@ -16,7 +16,6 @@ import { WallContext, type WallFilter } from "./wall-context";
 const NOTICE_MS = 4000;
 const NO_COVERS: readonly string[] = [];
 const WALL_VIEW_KEY = "bobo-wall-view";
-const Screening = lazy(() => import("./Screening"));
 
 export type WallProviderProps = {
   initial: WallPage;
@@ -58,7 +57,6 @@ export function WallProvider({ initial, filter, layout = "grid", coverIds = NO_C
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [openIndex, setViewerIndex] = useState<number | null>(null);
-  const [screening, setScreening] = useState<{ startId?: string } | null>(null);
   const cursorRef = useRef<string | null>(initial.nextCursor);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
   const loadedIdsRef = useRef(new Set(initial.items.map(({ id }) => id)));
@@ -68,8 +66,6 @@ export function WallProvider({ initial, filter, layout = "grid", coverIds = NO_C
   const handoffRef = useRef<string | null>(null);
   const transitionRef = useRef<ViewTransition | null>(null);
   const providerActiveRef = useRef(true);
-  const screeningActiveRef = useRef(false);
-  const fullscreenOwnedRef = useRef(false);
   const viewerTransitionRef = useRef<ViewTransition | null>(null);
   const closingViewerRef = useRef(false);
 
@@ -111,8 +107,6 @@ export function WallProvider({ initial, filter, layout = "grid", coverIds = NO_C
       providerActiveRef.current = false;
       transitionRef.current?.skipTransition();
       viewerTransitionRef.current?.skipTransition();
-      screeningActiveRef.current = false;
-      if (fullscreenOwnedRef.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
     };
   }, []);
 
@@ -377,31 +371,6 @@ export function WallProvider({ initial, filter, layout = "grid", coverIds = NO_C
     void jumpTo(id, { instant: true, onArrive: arrive }).then(found => { if (!found) arrive(); }, arrive);
   }, [findWallMedia, jumpTo, openIndex, ordered, transitionViewer]);
 
-  const startScreening = useCallback((startId?: string) => {
-    if (screeningActiveRef.current) return;
-    screeningActiveRef.current = true;
-    setViewerIndex(null);
-    setScreening({ startId });
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-      void document.documentElement.requestFullscreen().then(() => {
-        fullscreenOwnedRef.current = true;
-        if (!screeningActiveRef.current && document.fullscreenElement) {
-          fullscreenOwnedRef.current = false;
-          void document.exitFullscreen().catch(() => {});
-        }
-      }).catch(() => {});
-    }
-  }, []);
-
-  const stopScreening = useCallback((itemId?: string) => {
-    if (!screeningActiveRef.current) return;
-    screeningActiveRef.current = false;
-    setScreening(null);
-    if (fullscreenOwnedRef.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    fullscreenOwnedRef.current = false;
-    if (itemId) void jumpTo(itemId, { instant: true });
-  }, [jumpTo]);
-
   /** One flip, used before and after the round trip: the count answers the click at once. */
   const flipLike = useCallback((itemId: string) => {
     flipIndexLike(itemId);
@@ -440,12 +409,9 @@ export function WallProvider({ initial, filter, layout = "grid", coverIds = NO_C
       mode, isHome, filter, switchMode, jumpTo, loadedItems: ordered, coverIds, activeCoverId, setActiveCoverId,
       currentId, setCurrentId, selectArrived, fullIndex, retryIndex, loadMore, notifyModeReady,
       sentinelRef, exhausted, loading, locating, failed, notice,
-      openIndex, setOpenIndex, closeViewer, startScreening, toggleLike,
+      openIndex, setOpenIndex, closeViewer, toggleLike,
     }}>
       {children}
-      {screening ? <Suspense fallback={<div className="screening-loading" role="status">正在准备放映… <button type="button" onClick={() => stopScreening(screening.startId)}>退出</button></div>}>
-        <Screening filter={filter} startId={screening.startId} onExit={stopScreening} />
-      </Suspense> : null}
     </WallContext.Provider>
   );
 }

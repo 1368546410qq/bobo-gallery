@@ -47,7 +47,7 @@ export async function getSession(): Promise<AdminSession | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secretKey(), { algorithms: ["HS256"] });
-    if (typeof payload.sub !== "string") return null;
+    if (payload.role !== "admin" || typeof payload.sub !== "string") return null;
     return { username: payload.sub };
   } catch {
     return null;

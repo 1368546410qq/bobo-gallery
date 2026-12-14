@@ -38,7 +38,6 @@ export type WallState = {
   openIndex: number | null;
   setOpenIndex: (index: number | null) => void;
   closeViewer: () => void;
-  startScreening: (itemId?: string) => void;
   toggleLike: (itemId: string) => void;
 };
 
