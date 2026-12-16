@@ -75,9 +75,9 @@ const canvas: WallMode = {
   id: "canvas",
   name: "漫游",
   Icon: () => <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" aria-hidden="true">
-    <path d="M1 1.5h5v4H1zM10 2.5h5v6h-5zM3 10.5h6v4H3zM12 12h3" />
+    <path d="M5 4h6v8H5zM3 5l-2-1v8l2-1m10-6 2-1v8l-2-1" />
   </svg>,
-  Render: () => <Suspense fallback={<p role="status">正在展开画布…</p>}><LazyCanvas /></Suspense>,
+  Render: () => <Suspense fallback={<p role="status">正在布置环绕展厅…</p>}><LazyCanvas /></Suspense>,
   usesInfiniteScroll: false,
   usesSideIndex: false,
   needsFullIndex: true,

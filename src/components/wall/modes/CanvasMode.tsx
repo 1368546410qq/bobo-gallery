@@ -1,198 +1,197 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { WallItem } from "@/lib/query";
+import { ArtworkImage } from "../ArtworkImage";
 import { specimenNo } from "../format";
 import { plateId } from "../plate-anchor";
 import { usePlatePlayback } from "../use-plate-playback";
 import { useWall } from "../wall-context";
-import { canvasLayout, canvasVisible, type CanvasPose, type CanvasSize, type CanvasWork } from "./canvas-layout";
+import { nearbyIndices, layouts, type Camera, type Layout } from "./canvas-layout";
 import { registerCanvasNavigation } from "./canvas-navigation";
 import { useCanvasCamera } from "./use-canvas-camera";
-import { ArtworkImage } from "../ArtworkImage";
+import "./canvas-gallery.css";
 
-function CanvasWorkMedia({ item, box, busy, scale, active, touchDevice, onKeyboardOpen }: {
-  item: WallItem; box: CanvasWork; busy: boolean; scale: number; active: boolean; touchDevice: boolean; onKeyboardOpen: () => void;
-}) {
-  const { toggleLike, openIndex } = useWall();
-  const [hovered, setHovered] = useState(false);
-  const desired = scale >= .85 ? item.preview ?? item.thumb : item.thumb;
-  const [image, setImage] = useState<string | null>(null);
-  useEffect(() => {
-    if (!busy && scale >= .45) setImage(desired);
-  }, [busy, desired, scale]);
-  const playing = !busy && openIndex === null && (hovered || (active && touchDevice)) && scale >= .45;
-  const { videoRef, centerRef, setMouseInside } = usePlatePlayback(item.loop, playing, active && touchDevice);
+function Card({ item, index, active, paused }: { item: WallItem; index: number; active: boolean; paused: boolean }) {
+  const { toggleLike, setOpenIndex } = useWall();
+  const [hover, setHover] = useState(false);
+  const playing = !paused && (hover || active);
+  const { videoRef, centerRef, setMouseInside } = usePlatePlayback(item.loop, playing, active);
   const title = item.title ?? item.originalName;
-  return <article id={plateId(item.id)} data-canvas-item={item.id} data-current={active} className="canvas-work"
-    style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
-    onPointerEnter={event => { if (event.pointerType === "mouse") { setHovered(true); setMouseInside(true); } }}
-    onPointerLeave={() => { setHovered(false); setMouseInside(false); }}>
-    <button type="button" className="canvas-image" aria-label={`${specimenNo(box.index + 1)}，${title}，双击居中，居中后点击打开灯箱`}
-      onClick={event => { if (event.detail === 0) onKeyboardOpen(); }}>
-      {item.blurDataUrl ? <img data-item-media={!image || scale < .45 ? item.id : undefined} className="canvas-blur" src={item.blurDataUrl} alt="" draggable={false} /> : null}
-      {image && scale >= .45 ? <ArtworkImage blurDataUrl={item.blurDataUrl} data-item-media={item.id} src={image} alt="" width={item.width} height={item.height} draggable={false} decoding="async" /> : null}
-      {playing && item.loop ? <>
-        <span ref={centerRef} className="plate-center" aria-hidden />
-        <video ref={videoRef} data-item-media={item.id} src={item.loop} poster={image ?? item.thumb} muted playsInline loop preload="none" aria-hidden />
-      </> : null}
-      <span className="canvas-work-label">{specimenNo(box.index + 1)} · {title}</span>
-    </button>
-    <button type="button" data-canvas-control className="canvas-like" aria-pressed={item.likedByMe}
-      aria-label={`${item.likedByMe ? "取消赞" : "点赞"}，当前 ${item.likeCount} 个赞`} onClick={() => toggleLike(item.id)}>
-      <span aria-hidden>{item.likedByMe ? "♥" : "♡"}</span> {item.likeCount}
-    </button>
+  const source = item.preview ?? item.thumb;
+  return <article className="orbit-card" id={plateId(item.id)} data-index={index} data-current={active}
+    onPointerEnter={e => { if (e.pointerType === "mouse") { setHover(true); setMouseInside(true); } }}
+    onPointerLeave={() => { setHover(false); setMouseInside(false); }}>
+    <div className="orbit-print">
+      <button type="button" className="orbit-image" tabIndex={active ? 0 : -1}
+        aria-label={`${specimenNo(index + 1)}，${title}，打开灯箱`} onClick={() => setOpenIndex(index)}>
+        <ArtworkImage blurDataUrl={item.blurDataUrl} data-item-media={item.id} src={source} alt="" draggable={false}
+          decoding="async" onError={e => { if (e.currentTarget.getAttribute("src") !== item.thumb) e.currentTarget.src = item.thumb; }} />
+        {playing && item.loop && <>
+          <span ref={centerRef} className="plate-center" aria-hidden />
+          <video ref={videoRef} data-item-media={item.id} src={item.loop} poster={source} muted playsInline loop preload="none" aria-hidden />
+        </>}
+        <span className="orbit-sheen" />
+        <span className="orbit-caption"><small>{specimenNo(index + 1)}</small><span>{title}</span></span>
+      </button>
+      <button type="button" className="orbit-like" aria-pressed={item.likedByMe} tabIndex={active ? 0 : -1}
+        aria-label={`${item.likedByMe ? "取消赞" : "点赞"}，当前 ${item.likeCount} 个赞`} onClick={() => toggleLike(item.id)}>
+        <span aria-hidden>{item.likedByMe ? "♥" : "♡"}</span> {item.likeCount}
+      </button>
+    </div>
+    <img className="orbit-reflection" src={source} draggable={false} alt="" aria-hidden />
   </article>;
 }
 
+const icons = {
+  expand: "M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5",
+  shrink: "M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5",
+  eye: "M1 12Q12 -4 23 12Q12 28 1 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  pause: "M8 5v14M16 5v14", play: "M6 4l13 8-13 8Z",
+  reset: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5",
+};
+function Icon({ name }: { name: keyof typeof icons }) {
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icons[name]} /></svg>;
+}
+
+function restore(key: string, items: readonly WallItem[]) {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (!data || !Object.hasOwn(layouts, data.layout) || ![data.view.position, data.view.pitch, data.view.zoom].every(Number.isFinite)) return;
+    const index = items.findIndex(item => item.id === data.id);
+    if (index < 0) return;
+    const view: Camera = data.view;
+    const fraction = view.position - Math.round(view.position);
+    return {
+      index, layout: data.layout as Layout, view: { ...view, position: index + fraction },
+      auto: data.auto === true, hash: data.hash,
+    };
+  } catch { /* Session storage is optional. */ }
+}
+
 export default function CanvasMode() {
-  const { loadedItems, coverIds, filter, currentId, setCurrentId, setOpenIndex, notifyModeReady, openIndex } = useWall();
-  const [touchDevice, setTouchDevice] = useState(false);
-  useLayoutEffect(() => {
-    const query = window.matchMedia("(hover: none)");
-    const sync = () => setTouchDevice(query.matches);
-    sync(); query.addEventListener("change", sync);
-    document.documentElement.dataset.wallCanvas = "";
-    return () => { query.removeEventListener("change", sync); delete document.documentElement.dataset.wallCanvas; };
-  }, []);
-  // Likes update shared metadata without resetting the geometric layout or camera.
-  const geometryKey = JSON.stringify([loadedItems.map(item => [item.id, item.width, item.height, item.createdAt]), coverIds]);
-  const layout = useMemo(() => canvasLayout(loadedItems, coverIds), [geometryKey]);
-  const byId = useMemo(() => new Map(layout.works.map(work => [work.id, work])), [layout]);
-  const home = useMemo(() => {
-    const first = layout.regions[0]!;
-    return first.id === "cover" ? first : { ...first, h: Math.min(first.h, 800) };
-  }, [layout]);
-  const storageKey = `bobo-canvas:${JSON.stringify([filter?.tag ?? "", filter?.q ?? "", filter?.sort ?? "new"])}`;
-  const lastTap = useRef<{ id: string; time: number } | null>(null);
-  const flash = useRef<Animation | null>(null);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [flashId, setFlashId] = useState<string | null>(null);
-  const lastViewerId = useRef<string | null>(null);
-  const currentRef = useRef(currentId);
-  currentRef.current = currentId;
-
-  function centered(id: string, pose: CanvasPose, size: CanvasSize) {
-    const box = byId.get(id);
-    return Boolean(box && Math.hypot((box.x + box.w / 2) * pose.scale + pose.x - size.w / 2,
-      (box.y + box.h / 2) * pose.scale + pose.y - size.h / 2) < 45);
-  }
-  const camera = useCanvasCamera(storageKey, home, layout.bounds, (id, touch) => {
-    const box = byId.get(id)!;
-    const time = performance.now();
-    if (centered(id, camera.poseRef.current, camera.sizeRef.current)) setOpenIndex(box.index);
-    else if (lastTap.current?.id === id && time - lastTap.current.time < 350) {
-      camera.cameraRef.current?.fly(box, false, () => setCurrentId(id));
-    } else if (touch) {
-      // A tap selects on touch devices. A second tap performs the same focus flight as double-click.
-      setCurrentId(id);
-    }
-    lastTap.current = { id, time };
-  }, (pose, size) => {
-    let nearest = currentRef.current;
-    let distance = Infinity;
-    for (const box of layout.works) {
-      const x = (box.x + box.w / 2) * pose.scale + pose.x;
-      const y = (box.y + box.h / 2) * pose.scale + pose.y;
-      if (x < 0 || x > size.w || y < 0 || y > size.h) continue;
-      const next = Math.hypot(x - size.w / 2, y - size.h / 2);
-      if (next < distance) { nearest = box.id; distance = next; }
-    }
-    if (nearest) setCurrentId(nearest);
+  const { loadedItems, filter, setCurrentId, notifyModeReady, openIndex } = useWall();
+  const total = loadedItems.length;
+  const storageKey = "bobo-orbit:" + JSON.stringify(filter);
+  const [saved] = useState(() => restore(storageKey, loadedItems));
+  const [layout, setLayout] = useState<Layout>(saved?.layout ?? "ring");
+  const [auto, setAuto] = useState(() => typeof window !== "undefined" && (saved?.auto ?? true) && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [immersive, setImmersive] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [front, setFront] = useState(saved?.index ?? 0);
+  const viewer = openIndex !== null;
+  const { surface, stage, camera } = useCanvasCamera({
+    count: total, layout, auto, paused: viewer, restored: saved?.view,
+    onFront(index) { setFront(index); setCurrentId(loadedItems[index].id); },
   });
-  const { viewportRef, worldRef, dotsRef, mapFrameRef, snapshot, cameraRef } = camera;
-  const { pose, size, busy } = snapshot;
-  const visible = layout.works.filter(box => canvasVisible(box, pose, size));
-
+  // Keep the return target mounted behind the lightbox, including at the wrap point.
+  useLayoutEffect(() => { if (openIndex !== null) camera.current?.focus(openIndex); }, [openIndex, camera]);
+  const locate = useEffectEvent((id: string) => loadedItems.findIndex(item => item.id === id));
+  const save = useEffectEvent(() => {
+    const id = loadedItems[front]?.id;
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ id, layout, auto, view: camera.current?.view, hash: location.hash })); } catch { /* Optional. */ }
+  });
   useLayoutEffect(() => {
-    let firstDestination = true;
-    const unregister = registerCanvasNavigation(viewportRef.current!, destination => {
-      const box = byId.get(destination.itemId);
-      if (!box) return;
-      const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-      const restore = firstDestination && !destination.instant && cameraRef.current?.restored && navigation?.type === "reload";
-      firstDestination = false;
-      if (restore) return () => {};
-      return cameraRef.current!.fly(box, destination.instant, () => {
-        setCurrentId(box.id);
-        setFlashId(box.id);
-        if (flashTimer.current) clearTimeout(flashTimer.current);
-        flashTimer.current = setTimeout(() => setFlashId(null), 1200);
-        destination.onArrive?.();
-      });
+    const root = document.documentElement;
+    root.dataset.wallCanvas = "";
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    let restoring = saved?.hash && saved.hash === location.hash && navigation?.type === "reload";
+    const unregister = registerCanvasNavigation(surface.current!, destination => {
+      const index = locate(destination.itemId);
+      if (index < 0) return;
+      if (restoring && !destination.instant && saved?.hash === "#" + plateId(destination.itemId)) {
+        restoring = false;
+        return () => {};
+      }
+      restoring = false;
+      camera.current?.focus(index);
+      const frame = requestAnimationFrame(() => destination.onArrive?.());
+      return () => cancelAnimationFrame(frame);
     });
     notifyModeReady();
+    const onHide = () => save();
+    window.addEventListener("pagehide", onHide);
     return () => {
-      unregister();
-      flash.current?.cancel();
-      if (flashTimer.current) clearTimeout(flashTimer.current);
+      save(); unregister(); delete root.dataset.wallCanvas;
+      window.removeEventListener("pagehide", onHide);
     };
-  }, [byId, cameraRef, notifyModeReady, setCurrentId, viewportRef]);
+  }, [surface, camera, notifyModeReady, saved]);
 
   useEffect(() => {
-    if (!flashId || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    flash.current?.cancel();
-    flash.current = document.getElementById(plateId(flashId))?.animate([
-      { outline: "1px solid var(--color-vermilion)", outlineOffset: "3px" },
-      { outline: "1px solid transparent", outlineOffset: "3px" },
-    ], { duration: 1200, easing: "ease-out" }) ?? null;
-  }, [flashId]);
-
-  // Virtualized works can disappear while the viewer steps through the full index.
-  // Bring the final viewed work back before restoring keyboard focus.
-  useEffect(() => {
-    if (openIndex !== null) { lastViewerId.current = loadedItems[openIndex]?.id ?? null; return; }
-    const id = lastViewerId.current;
-    if (!id) return;
-    lastViewerId.current = null;
-    const box = byId.get(id);
-    if (box) cameraRef.current?.fly(box, true, () => {
-      setCurrentId(id);
-      requestAnimationFrame(() => document.getElementById(plateId(id))?.querySelector<HTMLButtonElement>(".canvas-image")?.focus({ preventScroll: true }));
-    });
-  }, [openIndex, loadedItems, byId, cameraRef, setCurrentId]);
-
-  const mapBounds = { x: layout.bounds.x - 160, y: layout.bounds.y - 160, w: layout.bounds.w + 320, h: layout.bounds.h + 320 };
-  function moveMap(event: React.PointerEvent<SVGSVGElement>) {
-    const matrix = event.currentTarget.getScreenCTM();
-    if (!matrix) return;
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    cameraRef.current?.moveTo(point);
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const syncMotion = () => { if (motion.matches) setAuto(false); };
+    const syncScreen = () => setFullscreen(!!document.fullscreenElement);
+    syncScreen();
+    motion.addEventListener("change", syncMotion);
+    document.addEventListener("fullscreenchange", syncScreen);
+    return () => {
+      motion.removeEventListener("change", syncMotion);
+      document.removeEventListener("fullscreenchange", syncScreen);
+    };
+  }, []);
+  async function toggleScreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch { setImmersive(true); }
   }
+  useEffect(() => {
+    if (viewer) return;
+    function key(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
+        (event.target as Element)?.closest("input, textarea, select, [contenteditable], dialog, .home-header, aside")) return;
+      switch (event.key) {
+        case "ArrowLeft": case "ArrowRight":
+          surface.current?.focus({ preventScroll: true });
+          camera.current?.step(event.key === "ArrowLeft" ? -1 : 1);
+          break;
+        case "Enter": case " ":
+          if (event.target !== surface.current) return;
+          stage.current?.querySelector<HTMLButtonElement>('[data-current="true"] .orbit-image')?.click();
+          break;
+        case "ArrowUp": case "ArrowDown": camera.current?.adjust(event.key === "ArrowUp" ? 8 : -8, 0); break;
+        case "+": case "=": case "-": camera.current?.adjust(0, event.key === "-" ? -100 : 100); break;
+        case "0": camera.current?.reset(); break;
+        case "Escape": if (!immersive) return; setImmersive(false); break;
+        default: return;
+      }
+      event.preventDefault();
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
 
-  return <div id="canvas-viewport" ref={viewportRef} className="canvas-viewport" tabIndex={0} role="region" aria-label="馆藏漫游画布，可拖动平移，滚轮或双指缩放，方向键平移，加减键缩放，零键回到起点">
-    <div ref={dotsRef} className="canvas-dots" aria-hidden />
-    <div ref={worldRef} className="canvas-world">
-      {layout.regions.map(region => <section key={region.id} className="canvas-region" aria-label={region.title}
-        style={{ left: region.x, top: region.y, width: region.w, height: region.h }}>
-        <h2>{region.title}</h2>
-      </section>)}
-      {visible.map(box => <CanvasWorkMedia key={box.id} item={loadedItems[box.index]!} box={box} busy={busy} scale={pose.scale} touchDevice={touchDevice}
-        active={currentId === box.id && centered(box.id, pose, size)}
-        onKeyboardOpen={() => {
-          if (centered(box.id, camera.poseRef.current, camera.sizeRef.current)) setOpenIndex(box.index);
-          else cameraRef.current?.fly(box, false, () => setCurrentId(box.id));
-        }} />)}
+  const screenLabel = fullscreen ? "退出全屏" : "全屏";
+  const eyeLabel = immersive ? "显示界面" : "沉浸模式";
+  const glow = loadedItems[front]?.blurDataUrl;
+  return <div className="orbit" data-layout={layout} data-immersive={immersive} data-running={auto && !viewer}>
+    {glow && <div key={glow} className="orbit-glow" style={{ backgroundImage: "url(" + JSON.stringify(glow) + ")" }} />}
+    <div className="orbit-dust" aria-hidden />
+    <div id="canvas-viewport" className="orbit-surface" ref={surface} role="region" tabIndex={0}
+      aria-label="三维馆藏漫游，滚轮或拖动连续浏览，Ctrl 加滚轮或双指缩放，左右键切换作品，上下键调整视角，加减键缩放，零键重置">
+      <div className="orbit-stage" ref={stage}>
+        {nearbyIndices(front, total).map(index => {
+          const item = loadedItems[index];
+          return <Card key={item.id} item={item} index={index} active={front === index} paused={viewer} />;
+        })}
+      </div>
     </div>
-    <div className="canvas-controls" data-canvas-control role="group" aria-label="漫游控制">
-      <output aria-label="缩放比例">{Math.round(pose.scale * 100)}%</output>
-      <button type="button" aria-label="缩小画布" onClick={() => cameraRef.current?.zoom(camera.poseRef.current.scale / 1.25)}>−</button>
-      <button type="button" aria-label="放大画布" onClick={() => cameraRef.current?.zoom(camera.poseRef.current.scale * 1.25)}>+</button>
-      <button type="button" onClick={() => cameraRef.current?.fly(home)}>回到起点</button>
+    <div className="orbit-head">
+      {!immersive && <div className="orbit-counter">
+        <span>波波 · 3D GALLERY</span>
+        <output aria-live="off" aria-label="当前作品">{String(front + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</output>
+      </div>}
+      {!immersive && <button type="button" title={screenLabel} aria-label={screenLabel} onClick={toggleScreen}><Icon name={fullscreen ? "shrink" : "expand"} /></button>}
+      <button type="button" title={eyeLabel} aria-label={eyeLabel} aria-pressed={immersive} onClick={() => setImmersive(!immersive)}><Icon name="eye" /></button>
     </div>
-    <svg className="canvas-minimap" data-canvas-control viewBox={`${mapBounds.x} ${mapBounds.y} ${mapBounds.w} ${mapBounds.h}`}
-      role="img" aria-label="馆藏区域小地图，可点击或拖动移动视口；方向键平移，加减键缩放，零键回到起点" tabIndex={0}
-      onKeyDown={event => {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "=", "-", "0"].includes(event.key)) {
-          event.preventDefault();
-          viewportRef.current?.dispatchEvent(new KeyboardEvent("keydown", { key: event.key, bubbles: false, cancelable: true }));
-        }
-      }}
-      onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); moveMap(event); }}
-      onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveMap(event); }}
-      onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}>
-      {layout.regions.map(region => <rect key={region.id} x={region.x} y={region.y} width={region.w} height={region.h} className="canvas-map-region" />)}
-      <rect ref={mapFrameRef} width="1" height="1" className="canvas-map-viewport" />
-    </svg>
+    {!immersive && <nav className="orbit-dock" aria-label="漫游控制">
+      <div role="group" aria-label="空间形态">
+        {(Object.keys(layouts) as Layout[]).map(key => <button key={key} type="button" aria-pressed={key === layout} onClick={() => setLayout(key)}>{layouts[key]}</button>)}
+      </div>
+      {total > 1 && <button type="button" title={auto ? "暂停巡航" : "开始巡航"} aria-label={auto ? "暂停巡航" : "开始巡航"} onClick={() => setAuto(!auto)}>
+        <Icon name={auto ? "pause" : "play"} /><span>{auto ? "巡航中" : "已暂停"}</span>
+      </button>}
+      <button type="button" title="重置视角" aria-label="重置视角" onClick={() => camera.current?.reset()}><Icon name="reset" /><span>重置</span></button>
+    </nav>}
   </div>;
 }

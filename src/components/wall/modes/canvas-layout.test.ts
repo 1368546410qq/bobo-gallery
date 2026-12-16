@@ -1,61 +1,54 @@
 import { describe, expect, it } from "vitest";
-import { canvasLayout, zoomCanvasAt, canvasVisible, fitCanvasBox } from "./canvas-layout";
+import { cardPose, layouts, nearbyIndices, offsetFrom, visibility, wrap, type Layout } from "./canvas-layout";
 
-const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
-  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-const works = Array.from({ length: 240 }, (_, n) => ({
-  id: `work-${n}`, width: n % 11 === 0 ? 3200 : 400 + n % 6 * 140,
-  height: n % 9 === 0 ? 2400 : 600,
-  createdAt: Date.UTC(2026, 11 - n % 18, 5),
-}));
-
-describe("canvas layout", () => {
-  it("lays out every work once without overlaps within or between month islands", () => {
-    const result = canvasLayout(works, ["work-3", "work-1"], 1100);
-    expect(result.works).toHaveLength(240);
-    expect(new Set(result.works.map(work => work.id)).size).toBe(240);
-    for (const [i, a] of result.regions.entries()) {
-      for (const b of result.regions.slice(i + 1)) expect(overlaps(a, b)).toBe(false);
-      const children = result.works.filter(work => work.region === a.id);
-      for (const [j, child] of children.entries()) {
-        expect(child.x).toBeGreaterThanOrEqual(a.x);
-        expect(child.y).toBeGreaterThanOrEqual(a.y);
-        expect(child.x + child.w).toBeLessThanOrEqual(a.x + a.w + .001);
-        expect(child.y + child.h).toBeLessThanOrEqual(a.y + a.h + .001);
-        for (const sibling of children.slice(j + 1)) expect(overlaps(child, sibling)).toBe(false);
-        const original = works.find(work => work.id === child.id)!;
-        expect(child.w / child.h).toBeCloseTo(original.width / original.height);
+describe("continuous 3D gallery", () => {
+  it("keeps a bounded window of unique works, including filtered galleries", () => {
+    for (const count of [1, 2, 7, 12, 15, 16, 216, 217]) {
+      const window = nearbyIndices(0, count);
+      expect(new Set(window).size).toBe(Math.min(15, count));
+      expect(window).toContain(0);
+      expect(window).toContain(count - 1);
+      expect(window.every(i => i >= 0 && i < count)).toBe(true);
+    }
+  });
+  it("recycles only one fully faded work when crossing the old boundary or either seam", () => {
+    for (const front of [11, 12, 215, 0]) {
+      for (const step of [-1, 1]) {
+        const before = nearbyIndices(front, 216);
+        const after = nearbyIndices(wrap(front + step, 216), 216);
+        expect(before.filter(i => after.includes(i))).toHaveLength(14);
+        for (const i of [...before, ...after]) {
+          if (before.includes(i) && after.includes(i)) continue;
+          expect(visibility(offsetFrom(i, front + step * .5, 216), 216)).toBe(0);
+        }
       }
     }
-    expect(result.regions[0]?.id).toBe("cover");
-    expect(result.works.filter(work => work.region === "cover").map(work => work.id)).toEqual(["work-3", "work-1"]);
   });
-
-  it("handles empty input, only covers, invalid legacy dimensions, and deterministic placement", () => {
-    expect(canvasLayout([], [], 900).works).toEqual([]);
-    const input = [{ ...works[0]!, width: 0, height: 0 }];
-    const result = canvasLayout(input, ["work-0"], 900);
-    expect(result.regions).toHaveLength(1);
-    expect(result.works[0]!.w).toBe(320);
-    expect(result.works[0]!.h).toBe(320);
-    expect(canvasLayout(works, [], 900)).toEqual(canvasLayout(works, [], 900));
+  it("passes every work in order in either direction without a position jump", () => {
+    for (let i = -217; i <= 217; i++) {
+      const index = wrap(i, 217);
+      expect(offsetFrom(index, i, 217)).toBe(0);
+      expect(offsetFrom(index, i - .25, 217)).toBe(.25);
+      expect(offsetFrom(index, i + .25, 217)).toBe(-.25);
+    }
   });
-
-  it("preserves the world point beneath the zoom origin and clamps scale", () => {
-    const pose = { x: 100, y: -50, scale: 1 };
-    const next = zoomCanvasAt(pose, { x: 250, y: 100 }, 2);
-    expect(next).toEqual({ x: -50, y: -200, scale: 2 });
-    expect(zoomCanvasAt(pose, { x: 0, y: 0 }, 10).scale).toBe(2.5);
-    expect(zoomCanvasAt(pose, { x: 0, y: 0 }, .01).scale).toBe(.2);
+  it("fades gradually at both ends and keeps a single result visible", () => {
+    expect(visibility(0, 1)).toBe(1);
+    expect(visibility(0, 216)).toBe(1);
+    expect(visibility(-5, 216)).toEqual(visibility(5, 216));
+    expect(visibility(5, 216)).toBeGreaterThan(0);
+    expect(visibility(5, 216)).toBeLessThan(1);
+    expect(visibility(6, 216)).toBe(0);
   });
-
-  it("virtualizes against one viewport of overscan and fits a target at the center", () => {
-    const pose = { x: 0, y: 0, scale: 1 };
-    expect(canvasVisible({ x: 1800, y: 0, w: 100, h: 100 }, pose, { w: 1000, h: 800 })).toBe(true);
-    expect(canvasVisible({ x: 2200, y: 0, w: 100, h: 100 }, pose, { w: 1000, h: 800 })).toBe(false);
-    const box = { x: 300, y: 500, w: 400, h: 200 };
-    const fit = fitCanvasBox(box, { w: 1000, h: 800 });
-    expect((box.x + box.w / 2) * fit.scale + fit.x).toBeCloseTo(500);
-    expect((box.y + box.h / 2) * fit.scale + fit.y).toBeCloseTo(400);
+  it.each(Object.keys(layouts) as Layout[])("centers and smoothly moves a %s print", layout => {
+    const center = cardPose(layout, 0);
+    expect(center.x).toBeCloseTo(0);
+    expect(center.y).toBeCloseTo(0);
+    expect(center.z).toBeGreaterThan(0);
+    for (let i = -600; i < 600; i++) {
+      const a = cardPose(layout, i / 100), b = cardPose(layout, (i + 1) / 100);
+      expect(a.z + 340).toBeLessThan(1350);
+      expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(10);
+    }
   });
 });

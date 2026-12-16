@@ -1,0 +1,215 @@
+/* Keep perspective and glass local to the roaming mode. */
+.orbit {
+  --glass: rgb(16 19 28 / 56%);
+  --edge: 1px solid rgb(255 255 255 / 12%);
+  --gold: #e5cfa8;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  position: fixed;
+  inset: var(--wall-header) 0 0;
+  z-index: 25;
+  overflow: clip;
+  user-select: none;
+  color: #f5f7fc;
+  background: radial-gradient(circle at 50% 42%, #111726, #080a12 48%, #05060a);
+}
+.orbit[data-immersive="true"] { top: 0; }
+.home-gallery:has(.orbit[data-immersive="true"]) > :is(.home-header, aside, button[title="给自己起个名字"]) { visibility: hidden; }
+.orbit::before, .orbit-glow, .orbit-dust { position: absolute; inset: 0; pointer-events: none; }
+.orbit::before {
+  content: "";
+  top: 62%;
+  background: linear-gradient(to top, #030408eb, #0e121c47 55%, transparent);
+}
+.orbit-glow {
+  background-size: 100% 100%;
+  opacity: .26;
+  filter: blur(56px);
+  mask-image: radial-gradient(ellipse at 50% 45%, black, transparent 70%);
+}
+.orbit-dust {
+  inset: -280px 0;
+  background-image: radial-gradient(circle at 18px 70px, #e1e8f860 1px, transparent 1.8px),
+    radial-gradient(circle at 140px 30px, #e1e8f845 1.2px, transparent 2px),
+    radial-gradient(circle at 59px 20px, #e1e8f836 .6px, transparent 1.4px);
+  background-size: 351px 263px, 267px 263px, 201px 263px;
+}
+.orbit-surface {
+  position: absolute;
+  inset: 0;
+  /* Fade the actual viewport edges, independent of the depth of a print. */
+  mask-image: linear-gradient(to right, transparent, black 18%, black 82%, transparent),
+    linear-gradient(to bottom, transparent, black 13%, black 87%, transparent);
+  mask-composite: intersect;
+  perspective: 1350px;
+  perspective-origin: 50% 48%;
+  touch-action: none;
+  overscroll-behavior: none;
+  cursor: grab;
+}
+.orbit-surface[data-dragging], .orbit-surface[data-dragging] button { cursor: grabbing; }
+.orbit-stage {
+  position: absolute;
+  left: 50%; top: 48%;
+  width: 0; height: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.orbit-card {
+  position: absolute;
+  width: 220px; height: 310px;
+  left: -110px; top: -155px;
+  transform-style: preserve-3d;
+}
+.orbit-print {
+  position: relative;
+  width: 100%; height: 100%;
+  border-radius: 14px;
+  background: #0d1018;
+  box-shadow: 0 20px 50px #000a;
+}
+.orbit-image {
+  display: block;
+  position: relative;
+  width: 100%; height: 100%;
+  border: 1px solid #ffffff26;
+  border-radius: inherit;
+  overflow: hidden;
+  cursor: pointer;
+}
+.orbit-image > :is(img, video, .orbit-sheen), .orbit-image::after {
+  position: absolute;
+  inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.orbit-image::after { content: ""; background: black; opacity: var(--shade, 0); }
+.orbit-image video:not([data-playing]) { opacity: 0; }
+.orbit-reflection {
+  position: absolute;
+  top: calc(100% + 14px);
+  width: 100%; height: 100%;
+  object-fit: cover;
+  border-radius: 14px;
+  transform: scaleY(-1);
+  mask-image: linear-gradient(to top, #000b, #0002 28%, transparent 54%);
+  opacity: .34;
+  filter: blur(1.5px) brightness(.75);
+  pointer-events: none;
+}
+.orbit:is([data-layout="helix"], [data-layout="sphere"]) .orbit-reflection { opacity: .07; }
+.orbit-caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 40px 14px 14px;
+  font: 14px var(--font-serif-cn);
+  letter-spacing: .05em;
+  background: linear-gradient(transparent, #04060bdb);
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.orbit-caption small { color: var(--gold); font: 11px var(--font-mono-label); }
+.orbit-card[data-back] :is(.orbit-print, .orbit-reflection) { scale: -1 1; }
+.orbit-caption span { text-overflow: ellipsis; overflow: hidden; }
+.orbit-like {
+  position: absolute;
+  right: 10px; top: 10px;
+  background: var(--glass);
+  border: var(--edge);
+  border-radius: 24px;
+  padding: 6px 10px;
+  font: 12px var(--font-mono-label);
+}
+.orbit-like[aria-pressed="true"] span { color: #ff8067; }
+.orbit-caption, .orbit-like { opacity: 0; transform: translateY(6px); }
+.orbit-like { pointer-events: none; }
+.orbit-card:is([data-current="true"], :focus-within) :is(.orbit-caption, .orbit-like) { opacity: 1; transform: none; }
+.orbit-card:is([data-current="true"], :focus-within) .orbit-like { pointer-events: auto; }
+.orbit-head {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 22px 28px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.orbit-counter, .orbit-dock, .orbit-dock div, .orbit :is(.orbit-head, .orbit-dock) button {
+  display: flex;
+  align-items: center;
+}
+.orbit-counter { gap: 14px; margin-right: auto; }
+.orbit-counter > span { font-size: 13px; letter-spacing: .24em; }
+.orbit-counter output { color: var(--gold); font: 12px var(--font-mono-label); letter-spacing: .1em; border-left: var(--edge); padding-left: 14px; }
+.orbit-head button, .orbit-dock {
+  background: var(--glass);
+  border: var(--edge);
+  backdrop-filter: blur(20px);
+  border-radius: 99px;
+  pointer-events: auto;
+}
+.orbit-head button { width: 38px; height: 38px; justify-content: center; }
+.orbit[data-immersive="true"] .orbit-head button { opacity: .45; }
+.orbit-dock {
+  position: absolute;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  gap: 8px;
+  padding: 7px 10px;
+  box-shadow: 0 18px 48px #0009, inset 0 1px 0 #ffffff24;
+}
+.orbit-dock div { padding: 3px; gap: 2px; border-radius: 99px; background: #ffffff0d; }
+.orbit-dock button { gap: 6px; font-size: 12px; letter-spacing: .06em; border-radius: 99px; padding: 8px 12px; white-space: nowrap; }
+.orbit-dock div button { color: #d2daebaa; padding-inline: 14px; }
+.orbit-dock button[aria-pressed="true"] { color: white; background: #ffffff29; box-shadow: 0 2px 10px #0004; }
+.orbit-dock div + button::before { position: absolute; content: ""; height: 18px; margin-left: -16px; border-left: var(--edge); }
+@media (hover: hover) {
+  .orbit :is(.orbit-dock, .orbit-head) button:hover, .orbit-like:hover { color: white; background: #ffffff24; opacity: 1; }
+  .orbit-card:hover :is(.orbit-caption, .orbit-like) { opacity: 1; transform: none; }
+  .orbit-card:hover .orbit-like { pointer-events: auto; }
+  .orbit-card:hover .orbit-image { border-color: #ffffff66; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbit-print, .orbit-caption, .orbit-like { transition: transform .45s var(--ease), opacity .38s ease, box-shadow .45s ease; }
+  .orbit-reflection { transition: opacity .5s; }
+  .orbit-glow { animation: orbit-appear .6s ease-out; }
+  .orbit-dust { animation: orbit-drift 31s linear infinite; }
+  .orbit[data-running="false"] .orbit-dust { animation-play-state: paused; }
+  @keyframes orbit-appear { from { opacity: 0; } }
+  @keyframes orbit-drift { to { transform: translateY(-263px); } }
+  @media (hover: hover) {
+    .orbit-image > :is(img, video) { transition: transform .7s var(--ease); }
+    .orbit-sheen {
+      background: linear-gradient(118deg, transparent 20%, #ffffff0f 38%, #ffffff38 50%, #ffffff0a 62%, transparent 80%);
+      transform: translateX(-130%) skewX(-12deg);
+      transition: transform .85s var(--ease);
+    }
+    .orbit-surface:not([data-dragging]) .orbit-card:hover .orbit-print {
+      transform: translateY(-8px) scale(1.03);
+      box-shadow: 0 28px 65px #000c, 0 0 28px #e5cfa824;
+    }
+    .orbit-card:hover .orbit-image > :is(img, video) { transform: scale(1.045); }
+    .orbit-card:hover .orbit-sheen { transform: translateX(130%) skewX(-12deg); }
+  }
+}
+@media (max-width: 1230px) {
+  html[data-wall-canvas] .home-gallery > aside[aria-label="给自己起个名字"] { bottom: 94px; }
+}
+@media (max-width: 768px), (max-height: 540px) {
+  .orbit-head { padding: 12px 14px; gap: 6px; }
+  .orbit-counter { gap: 8px; }
+  .orbit-counter > span, .orbit-dock button span { display: none; }
+  .orbit-counter output { border: none; padding: 0; }
+  .orbit-head button { width: 36px; height: 36px; }
+  .orbit-dock { bottom: max(12px, env(safe-area-inset-bottom)); padding: 4px; gap: 4px; }
+  .orbit-dock button, .orbit-dock div button { padding: 10px clamp(7px, 2.6vw, 12px); }
+  .orbit-dock div + button::before { display: none; }
+  .orbit-like { min-height: 39px; min-width: 54px; }
+  html[data-wall-canvas] .home-gallery > button[title="给自己起个名字"] { bottom: 80px; }
+}

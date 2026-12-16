@@ -1280,71 +1280,6 @@ html[data-wall-reader] .home-gallery > footer { scroll-snap-align: end; }
 html[data-wall-canvas] { overflow: hidden; }
 html[data-wall-canvas] .home-gallery > footer { display: none; }
 .canvas-main { min-height: calc(100dvh - var(--wall-header)); }
-.canvas-viewport {
-  position: fixed;
-  inset: var(--wall-header) 0 0;
-  z-index: 25;
-  overflow: hidden;
-  background: var(--color-ink);
-  touch-action: none;
-  overscroll-behavior: none;
-  cursor: grab;
-  user-select: none;
-}
-.canvas-viewport:active { cursor: grabbing; }
-.canvas-world { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; will-change: transform; }
-.canvas-dots {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: calc(500% + 80px);
-  height: calc(500% + 80px);
-  transform-origin: 0 0;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-bone-dim) 14%, transparent) 1px, transparent 1px);
-  background-size: 40px 40px;
-  pointer-events: none;
-}
-.canvas-region { position: absolute; pointer-events: none; border-top: 1px solid var(--color-hair); }
-.canvas-region h2 {
-  position: absolute;
-  top: 26px;
-  left: 32px;
-  color: var(--color-bone-dim);
-  font-family: var(--font-serif-cn);
-  font-size: 38px;
-  line-height: 1;
-  white-space: nowrap;
-  transform-origin: left top;
-  transform: scale(var(--canvas-title-scale, 1));
-}
-.canvas-work { position: absolute; background: var(--color-ink-2); }
-.canvas-image { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; cursor: pointer; }
-.canvas-image > img, .canvas-image > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-.canvas-image > .canvas-blur { object-fit: cover; }
-.canvas-image > video { opacity: 0; }
-.canvas-image > video[data-playing] { opacity: 1; }
-.canvas-work-label {
-  position: absolute;
-  inset: auto 0 0;
-  padding: 12px 8px 6px;
-  color: var(--color-bone);
-  background: linear-gradient(transparent, var(--color-ink));
-  font-family: var(--font-mono-label);
-  font-size: 10px;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  opacity: 0;
-}
-.canvas-image:focus-visible .canvas-work-label, .canvas-work[data-current="true"] .canvas-work-label { opacity: 1; }
-.canvas-like { position: absolute; right: 0; top: 0; min-width: 44px; min-height: 32px; padding: 4px; background: var(--color-ink); color: var(--color-bone-dim); font-family: var(--font-mono-label); font-size: 10px; }
-.canvas-like[aria-pressed="true"] { color: var(--color-vermilion); }
-.canvas-controls { position: absolute; top: 16px; left: 16px; display: flex; align-items: center; border: 1px solid var(--color-hair); background: var(--color-ink); color: var(--color-bone-dim); font-family: var(--font-mono-label); font-size: 11px; }
-.canvas-controls output { min-width: 60px; padding-inline: 12px; }
-.canvas-controls button { min-width: 44px; min-height: 44px; padding-inline: 12px; border-left: 1px solid var(--color-hair); }
-.canvas-controls button:hover, .canvas-like:hover { color: var(--color-bone); }
-.canvas-viewport:focus-visible, .canvas-viewport button:focus-visible, .canvas-minimap:focus-visible { outline: 1px solid var(--color-vermilion); outline-offset: 3px; }
-
 :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 1px solid var(--color-vermilion) !important;
   outline-offset: 3px !important;
@@ -1352,16 +1287,6 @@ html[data-wall-canvas] .home-gallery > footer { display: none; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   :is(a, button) { transition-duration: 150ms; }
 }
-.canvas-minimap { position: absolute; width: 190px; height: 130px; right: 20px; bottom: 52px; border: 1px solid var(--color-hair); background: var(--color-ink); cursor: crosshair; touch-action: none; }
-.canvas-map-region { fill: var(--color-ink-2); stroke: var(--color-bone-dim); stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.canvas-map-viewport { fill: color-mix(in srgb, var(--color-vermilion) 8%, transparent); stroke: var(--color-vermilion); stroke-width: 1px; vector-effect: non-scaling-stroke; transform-origin: 0 0; }
-@media (hover: hover) { .canvas-work:hover .canvas-work-label { opacity: 1; } }
-@media (max-width: 639px) {
-  .canvas-minimap { display: none; }
-  .canvas-controls { top: 12px; left: 12px; }
-  .canvas-like { min-height: 44px; }
-}
-
 /* Shared hover and pressed feedback. Local cursors still describe zooming and dragging. */
 @layer base {
   :is(a[href], button, summary, select, label[for], input[type="checkbox"], input[type="radio"], input[type="range"], [role="button"]):not(:disabled, [aria-disabled="true"]) { cursor: pointer; }
