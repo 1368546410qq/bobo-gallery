@@ -16,7 +16,7 @@ import { consume } from "./ratelimit";
 import { storage } from "./storage";
 import { ipHashFromHeaders } from "./upload-guard";
 import { normalizeName } from "./visitor";
-import { BOBO_GUIDE_SETTING, getGuideConfig, sealGuideKey } from "./bobo-guide";
+import { BOBO_GUIDE_SETTING, getGuideConfig, guideAvatarUrl, sealGuideKey } from "./bobo-guide";
 
 type ActionState = { ok: boolean; message: string } | null;
 
@@ -33,17 +33,23 @@ export async function saveBoboGuideAction(form: FormData): Promise<void> {
     redirect("/admin/bobo?invalid=1");
   }
   const clear = form.has("clearKey");
+  const enabled = form.has("enabled");
+  const requestedAvatar = String(form.get("avatarItemId") ?? "").trim();
   const db = getDb();
-  db.transaction((tx) => {
+  const avatarReset = db.transaction((tx) => {
+    // The selected item may have disappeared since the admin opened the form.
+    const avatarItemId = guideAvatarUrl(requestedAvatar) ? requestedAvatar : null;
     const sealedKey = clear ? undefined : key ? sealGuideKey(key) : getGuideConfig().sealedKey;
-    const value = JSON.stringify({ model, skill, sealedKey });
+    const value = JSON.stringify({ enabled, avatarItemId, model, skill, sealedKey });
     tx.insert(settings).values({ key: BOBO_GUIDE_SETTING, value })
       .onConflictDoUpdate({ target: settings.key, set: { value } }).run();
     tx.insert(auditLog).values({ id: newAuditId(), actorKind: "admin", action: "bobo_guide_config",
-      detail: JSON.stringify({ model, keyChanged: !!key || clear }), createdAt: Date.now() }).run();
+      detail: JSON.stringify({ enabled, avatarItemId, model, keyChanged: !!key || clear }), createdAt: Date.now() }).run();
+    return Boolean(requestedAvatar && !avatarItemId);
   });
   revalidatePath("/");
-  redirect("/admin/bobo?saved=1");
+  revalidatePath("/admin/bobo");
+  redirect(avatarReset ? "/admin/bobo?saved=1&reset=1" : "/admin/bobo?saved=1");
 }
 
 /** Every mutation re-checks the session; the UI is never the guard. */

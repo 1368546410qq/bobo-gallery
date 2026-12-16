@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { PickerItem } from "@/lib/query";
 import type { GameId, PickerConfig } from "@/lib/play/catalog";
 import { decodeSet, DEFAULT_CROP, encodeSet, fitsPicker, selections, type PlaySet, type Selection } from "@/lib/play/share";
 import { CropDialog } from "./CropDialog";
 import { playButton, playField, playMeta } from "./PlayUI";
+import styles from "./lobby.module.css";
 
 type Slot = number | string;
 export type ChosenSet = { set: PlaySet; items: PickerItem[]; circular: boolean };
@@ -15,6 +16,9 @@ type Props = {
   shareCode: string | null;
   tags: { slug: string; name: string }[];
   storageScope?: string;
+  fixed?: ChosenSet | null;
+  startLabel?: string;
+  disabled?: boolean;
   onChoose: (chosen: ChosenSet) => void;
 };
 
@@ -41,8 +45,12 @@ async function fetchItems(params: URLSearchParams, signal: AbortSignal): Promise
   return items;
 }
 
-export function BoboPicker({ game, config, shareCode, tags, storageScope = game, onChoose }: Props) {
+export function BoboPicker({ game, config, shareCode, tags, storageScope = game, onChoose,
+  fixed, startLabel, disabled }: Props) {
   const [set, setSet] = useState<PlaySet>({ game, slots: [], extras: {} });
+  const [editing, setEditing] = useState(false);
+  const [recommended, setRecommended] = useState(true);
+  const [sharedSet, setSharedSet] = useState<PlaySet | null>(null);
   const [all, setAll] = useState<PickerItem[] | null>(null);
   const [filtered, setFiltered] = useState<PickerItem[] | null>(null);
   const [retry, setRetry] = useState(0);
@@ -60,6 +68,7 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
   const [cropSlot, setCropSlot] = useState<Slot | null>(null);
   const dragFrom = useRef<number | null>(null);
   const storageKey = `bobo:play:set:${storageScope}`;
+  const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,6 +94,8 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
       const warning = shareCode && shared?.game !== game ? "分享码无效或属于其他游戏。" : "";
       setNotice([warning, missing.length ? `标本已下架，请重新选择：${missing.join("、")}。` : ""].filter(Boolean).join(" "));
       setSet(next);
+      setSharedSet(shared?.game === game ? next : null);
+      setRecommended(!fitsPicker(next, config));
       setAll(items);
       setLoadError(false);
     }).catch(() => { if (!controller.signal.aborted) setLoadError(true); });
@@ -113,7 +124,11 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
     return () => { clearTimeout(timer); controller.abort(); };
   }, [narrowed, q, tag, filterRetry]);
 
-  const byId = new Map(all?.map((item) => [item.id, item]));
+  const byId = useMemo(() => new Map(all?.map((item) => [item.id, item])), [all]);
+  const popular = useMemo<PlaySet>(() => ({
+    game, extras: {}, slots: [...(all ?? [])].sort((a, b) => b.likeCount - a.likeCount)
+      .slice(0, config.max).map(({ id }) => fresh(id)),
+  }), [all, config.max, game]);
   const chosen = new Set(selections(set).map(({ id }) => id));
   const count = set.slots.filter(Boolean).length;
   const lastSelected = config.lastSelectedLabel && count >= config.min
@@ -144,6 +159,7 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
     if (from === to || to < 0 || to >= config.max) return;
     const first = at(set, from);
     if (!first) return;
+    setTarget(null);
     setSet(assign(assign(set, from, at(set, to)), to, first));
   }
 
@@ -167,20 +183,81 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
     setSet(next);
   }
 
-  if (!all) return loadError
+  if (!all && !fixed) return loadError
     ? <p role="alert">作品清单读取失败。 <button className={playButton} onClick={() => setRetry(retry + 1)}>重试</button></p>
     : <p role="status">正在取件…</p>;
 
   const available = narrowed ? filtered : all;
+  const custom = editing && !fixed;
+  const current = recommended && !custom ? popular : set;
+  const choice = fixed ?? {
+    set: { ...current, slots: current.slots.filter((item) => item !== null) },
+    circular: config.circular,
+    items: selections(current).flatMap(({ id }) => byId.get(id) ?? []),
+  };
+  const ready = fitsPicker(choice.set, config);
+  const source = fixed ? "今日指定" : recommended ? "热门推荐" : set === sharedSet ? "好友分享" : "我的自选";
+  const action = startLabel ?? (fixed ? "开始今日挑战" : "开始游戏");
+  const start = <button type="button" className={styles.start} disabled={disabled || !ready}
+    onClick={() => {
+      if (custom) { setEditing(false); setRecommended(false); setTarget(null); }
+      onChoose(choice);
+    }}>{custom ? `确认并${action}` : action}<span aria-hidden="true">→</span></button>;
+  function toggleEditor(open: boolean) {
+    setTarget(null);
+    if (!open) setRecommended(!fitsPicker(set, config));
+    setEditing(open);
+    requestAnimationFrame(() => {
+      section.current?.focus({ preventScroll: true });
+      section.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+  }
+  function selectSlot(slot: Slot, keyboard: boolean) {
+    setTarget(target === slot ? null : slot);
+    if (target === slot) return;
+    resultsRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    if (keyboard) searchRef.current?.focus({ preventScroll: true });
+  }
   return (
-    <section aria-label="波波选图器" className="space-y-4">
+    <section ref={section} tabIndex={-1} aria-label="波波选图器" className={styles.picker}>
+      <div className={styles.heading}>
+        <h2><span className="font-mono-label">02</span>{custom ? "自选波波" : game === "tank" ? "坦克涂装" : "本局波波"}</h2>
+        {!fixed && <button type="button" className={styles.link} aria-expanded={custom}
+          onClick={() => toggleEditor(!custom)}>{custom ? "收起选图" : "自选波波 →"}</button>}
+      </div>
+      {!fixed && notice && <p role="status" className="text-sm text-bone-dim">{notice}</p>}
+      {!custom ? <div className={styles.quick}>
+        <div>
+          <div className={styles.caption} aria-live="polite">
+            <strong>{source}</strong>
+            {choice.items.length === 1 ? <span className="truncate">{choice.items[0].name}</span>
+              : <span>{choice.items.length} 张</span>}
+            {!fixed && fitsPicker(set, config) && <button type="button" className={styles.link}
+              onClick={() => setRecommended(!recommended)}>{recommended ? "换回我的组合" : "换成推荐"}</button>}
+          </div>
+          <ul className={styles.preview} aria-label="本局配图">
+            {choice.items.map(({ id, thumb, name }, index) => (
+              <li key={id} title={name}>
+                {thumb ? <img src={thumb} alt={name} /> : index + 1}
+              </li>
+            ))}
+          </ul>
+          {!ready && <p role="status" className="text-sm text-bone-dim">馆藏不足，至少需要 {config.min} 张图才能开始。</p>}
+        </div>
+        {start}
+      </div> : <>
+      <p className="text-sm text-bone-dim">
+        {config.min === config.max ? "选 1 张图" : `选 ${config.min}–${config.max} 张图`}
+        {game === "runner" ? "当主角，金币和伙伴可选。" : game === "tank" ? "当涂装。" :
+          game === "ninja" ? "用来切，炸弹图可选。" : "，从小到大排列，可拖动换序。"}
+        点击下方作品添加，点槽位可替换。
+      </p>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-serif text-xl">挑选标本 <span className={playMeta}>{count} / {config.max} · 至少 {config.min} 件</span></h2>
+        <span className={playMeta + " mr-auto"}>已选 {count} / {config.max}</span>
         <button type="button" className={playButton} onClick={() => fill(false)}>随机填满</button>
         <button type="button" className={playButton} onClick={() => fill(true)}>推荐套装</button>
       </div>
-      {notice && <p role="status" className="text-sm text-vermilion">{notice}</p>}
-      <ul className="flex flex-wrap gap-2" aria-label="已选槽位">
+      <ul className={styles.slots} aria-label="已选槽位">
         {slotLabels.map(({ slot, label }) => {
           const entry = at(set, slot);
           const item = entry ? byId.get(entry.id) : undefined;
@@ -212,24 +289,23 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
               className="picker-slot" title={sortable && item ? "拖动交换顺序，也可以使用方向按钮" : undefined}>
               {item ? (
                 <>
-                  <p className={playMeta}>{sortable && <span aria-hidden="true" className="mr-1">⠿</span>}{label}</p>
+                  <button type="button" className="grid min-w-0 gap-1 text-left" aria-label={`更换 ${label}`}
+                    aria-pressed={target === slot} onClick={(event) => selectSlot(slot, event.detail === 0)}>
+                  <span className={playMeta}>{sortable && <span aria-hidden="true" className="mr-1">⠿</span>}{label}</span>
                   {item.thumb && <img src={item.thumb} alt="" draggable={false} className="h-12 w-full object-contain" />}
-                  <p className="truncate text-xs" title={item.name}>{item.name}</p>
+                  <span className="truncate text-xs" title={item.name}>{item.name}</span>
+                  </button>
                   <div className="picker-actions">
                     {config.circular && item.still && <button type="button" aria-label={`裁剪 ${label}`} onClick={() => setCropSlot(slot)}>裁剪</button>}
-                    <button type="button" aria-label={`移除 ${label}`} onClick={() => setSet(assign(set, slot, null))}>移除</button>
+                    <button type="button" aria-label={`移除 ${label}`} onClick={() => { setTarget(null); setSet(assign(set, slot, null)); }}>移除</button>
                     {sortable && slot > 0 && <button type="button" aria-label={`${label} 上移`} onClick={() => move(slot, slot - 1)}>←</button>}
                     {sortable && slot < config.max - 1 && <button type="button" aria-label={`${label} 下移`} onClick={() => move(slot, slot + 1)}>→</button>}
                   </div>
                 </>
               ) : (
                 <button type="button" aria-pressed={target === slot} aria-controls={gridLabel} className="picker-slot-empty"
-                  onClick={(event) => {
-                    setTarget(target === slot ? null : slot);
-                    if (target === slot) return;
-                    resultsRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-                    if (event.detail === 0) searchRef.current?.focus({ preventScroll: true });
-                  }}><span className={playMeta}>{label}</span><span>{target === slot ? "正在选择 · 取消" : "+ 选图"}</span></button>
+                  onClick={(event) => selectSlot(slot, event.detail === 0)}>
+                  <span className={playMeta}>{label}</span><span>{target === slot ? "正在选择 · 取消" : "+ 选图"}</span></button>
               )}
             </li>
           );
@@ -243,7 +319,10 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
           {tags.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
         </select>
       </div>
-      {target !== null && <p role="status" className="text-sm text-bone-dim">点击一件标本，填入 {slotLabels.find(({ slot }) => slot === target)?.label}。</p>}
+      {target !== null ? <p role="status" className="text-sm text-bone-dim">
+        点击一件标本，填入 {slotLabels.find(({ slot }) => slot === target)?.label}。
+        <button className={styles.link} type="button" onClick={() => setTarget(null)}>取消替换</button>
+      </p> : count >= config.max && <p role="status" className="text-sm text-bone-dim">已选满。点击上方槽位可替换图片{config.extras?.length ? "或添加可选配图" : ""}。</p>}
       {filterError ? <p role="alert" className="text-sm text-vermilion">筛选失败。 <button className={playButton} onClick={() => setFilterRetry(filterRetry + 1)}>重试</button></p>
         : !available ? <p role="status">正在取件…</p>
         : available.length === 0 ? <p role="status">没有符合条件的标本。</p>
@@ -261,13 +340,11 @@ export function BoboPicker({ game, config, shareCode, tags, storageScope = game,
             ))}
           </div>
         )}
-      <button className={playButton} disabled={!fitsPicker(set, config)}
-        onClick={() => onChoose({
-          // Compact normal slots for games whose levels use array positions. Named slots keep their roles.
-          set: { ...set, slots: set.slots.filter((item) => item !== null) },
-          circular: config.circular,
-          items: selections(set).flatMap(({ id }) => byId.has(id) ? [byId.get(id)!] : []),
-        })}>使用这套波波</button>
+      <div className={styles.confirm}>
+        <span role="status">{ready ? `已选 ${count} 张` : `还需 ${config.min - count} 张`}</span>
+        {start}
+      </div>
+      </>}
       {cropSlot !== null && cropItem && cropMedia?.still && <CropDialog src={cropMedia.still}
         name={cropMedia.name} initial={cropItem.crop} onClose={() => setCropSlot(null)}
         onSave={(crop) => { setSet(assign(set, cropSlot, { ...cropItem, crop })); setCropSlot(null); }} />}

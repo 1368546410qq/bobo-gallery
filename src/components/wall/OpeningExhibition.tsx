@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { WallItem } from "@/lib/query";
 import { Crossfade } from "./Crossfade";
 import { formatDate, specimenNo } from "./format";
-import { plateId } from "./plate-anchor";
+import { plateId, wallHeaderHeight } from "./plate-anchor";
 import { slideDuration } from "./slideshow-timing";
 import { ArtworkImage } from "./ArtworkImage";
 
@@ -57,15 +57,24 @@ export function OpeningExhibition({ covers, activeId, onSelect, onOpen, lightbox
   useEffect(() => {
     const element = sectionRef.current;
     if (!element) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(Boolean(entry?.isIntersecting)), {
-      rootMargin: "-41px 0px 0px",
-    });
-    observer.observe(element);
+    let observer: IntersectionObserver;
+    const observe = () => {
+      observer?.disconnect();
+      observer = new IntersectionObserver(([entry]) => setInView(Boolean(entry?.isIntersecting)), {
+        rootMargin: `-${wallHeaderHeight()}px 0px 0px`,
+      });
+      observer.observe(element);
+    };
+    observe();
+    const header = document.getElementById("home-header");
+    const resize = new ResizeObserver(observe);
+    if (header) resize.observe(header);
     const sync = () => setVisible(!document.hidden);
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => {
       observer.disconnect();
+      resize.disconnect();
       document.removeEventListener("visibilitychange", sync);
     };
   }, []);

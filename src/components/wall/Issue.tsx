@@ -38,7 +38,7 @@ export function Issue({ id, title, note, entries, issueIndex, eagerUntil, onOpen
   }
 
   return (
-    <section id={id} className="issue scroll-mt-14" aria-label={title}>
+    <section id={id} className="issue" aria-label={title}>
       <header className="issue-head">
         <h2 className="issue-title"><AnimatedTitle text={title} /></h2>
         <span className="issue-rule" aria-hidden />

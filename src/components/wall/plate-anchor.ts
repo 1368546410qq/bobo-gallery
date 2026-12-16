@@ -1,5 +1,9 @@
 export const plateId = (itemId: string): string => `plate-${itemId}`;
 
+export function wallHeaderHeight() {
+  return document.getElementById("home-header")?.offsetHeight ?? 41;
+}
+
 export function revealPlate(
   element: HTMLElement,
   onArrive?: () => void,

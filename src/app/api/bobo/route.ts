@@ -24,6 +24,7 @@ export async function POST(request: Request) {
   const payload = chatSchema.safeParse(json);
   if (!payload.success || payload.data.messages.at(-1)?.role !== "user") return error("请输入想跟波波说的话。", 400);
   const config = getGuideConfig();
+  if (!config.enabled) return error("数字馆员已关闭。", 403);
   if (!config.sealedKey) return error("波波还没开口。请等馆员完成对话配置。", 503);
   try {
     const result = await fetch("https://api.deepseek.com/chat/completions", {

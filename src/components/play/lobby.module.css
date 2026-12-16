@@ -1,0 +1,141 @@
+.lobby, .picker {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+}
+.lobby {
+  --accent: var(--game-accent, var(--color-bone));
+  --edge: color-mix(in srgb, var(--accent) 36%, var(--color-hair));
+}
+.heading, .caption, .confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  justify-content: space-between;
+}
+.heading h2 {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  font: 1.2rem var(--font-serif-cn, serif);
+}
+.heading h2 span {
+  font-size: .8rem;
+  color: var(--accent);
+  letter-spacing: .1em;
+}
+.link {
+  font-size: .875rem;
+  min-height: 2.25rem;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: .32em;
+}
+.link:hover { text-decoration-color: currentColor; }
+.modes {
+  display: flex;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+.modes button {
+  font-size: .95rem;
+  min-height: 2.9rem;
+  padding: .45rem 1.35rem;
+  border: 1px solid var(--color-hair);
+  color: var(--color-bone-dim);
+}
+.modes button:enabled:hover { border-color: var(--edge); color: var(--color-bone); }
+.modes button[aria-pressed="true"], .modes button[aria-pressed="true"]:enabled:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--color-ink));
+}
+.modes button small { display: block; font-size: .66rem; }
+.modes button:disabled { opacity: .72; }
+.rule, .guide, .caption, .confirm { font-size: .875rem; line-height: 1.65; }
+.guide { color: var(--color-bone-dim); }
+.guide summary { cursor: pointer; }
+.guide summary:hover { color: var(--color-bone); }
+.guide span { color: var(--accent); margin-right: .7rem; }
+.guide li { margin-top: .35rem; padding-left: 1.1rem; }
+.picker {
+  margin-top: .3rem;
+  padding-top: .8rem;
+  border-top: 1px solid var(--color-hair);
+  scroll-margin-top: 5rem;
+}
+.quick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  background: var(--color-ink-2);
+  padding: clamp(.85rem, 2vw, 1.5rem);
+}
+.caption { justify-content: flex-start; color: var(--color-bone-dim); gap: .4rem .75rem; }
+.caption strong { color: var(--color-bone); font-weight: 500; }
+.caption span { min-width: 0; max-width: 45%; }
+.caption button { font-size: .8rem; }
+.preview { display: flex; padding-top: .6rem; }
+.preview li {
+  display: grid;
+  place-items: center;
+  width: clamp(2rem, 12vw, 3.4rem);
+  min-width: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--color-ink-2);
+  background: var(--color-hair);
+}
+.preview li + li { margin-left: -.65rem; }
+.preview img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  min-height: 3.25rem;
+  min-width: 12rem;
+  padding: .75rem 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--accent, var(--color-bone));
+}
+.start:enabled:is(:hover,:focus-visible) { background: var(--color-bone); color: var(--color-ink); }
+.start:disabled { opacity: .5; }
+.slots {
+  display: flex;
+  gap: .5rem;
+  overflow-x: auto;
+  padding: .35rem;
+  scroll-snap-type: x proximity;
+}
+.slots > li { flex-shrink: 0; scroll-snap-align: start; grid-template-columns: minmax(0,1fr); }
+.slots > li:has(> button:hover) { border-color: var(--edge); }
+.slots > li > button:hover { color: var(--accent); }
+.slots > li[draggable="true"] > button { cursor: grab; }
+.confirm {
+  position: sticky;
+  bottom: 0;
+  padding: .65rem 0 max(.65rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--edge);
+  background: var(--color-ink);
+}
+@media (max-width: 640px) {
+  .lobby, .picker { gap: .65rem; }
+  .modes button { flex: 1 0 auto; padding: .4rem .6rem; font-size: .875rem; }
+  .quick { grid-template-columns: minmax(0, 1fr); }
+  .start { min-width: 0; gap: .5rem; }
+  .confirm .start { flex: 1; }
+  .slots > li { width: 7rem; }
+}
+@media (max-width: 640px) and (max-height: 760px) {
+  .lobby, .picker { gap: .5rem; }
+  .quick { padding: .65rem; gap: .65rem; }
+  .picker { margin-top: 0; padding-top: .5rem; }
+}

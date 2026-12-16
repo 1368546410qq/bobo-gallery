@@ -1,8 +1,8 @@
 import type { WallParams } from "@/components/wall/format";
 import { WallFilterLink } from "@/components/wall/WallControls";
 
-const BASE = "font-mono-label text-[10px] leading-none tracking-[0.06em]";
-const ACTIVE = "border-b border-bone-dim/50 pb-px text-bone";
+const BASE = "text-sm tracking-[0.06em] py-1";
+const ACTIVE = "border-b border-vermilion text-bone";
 const IDLE = "text-bone-dim hover:text-bone";
 
 const OPTIONS = [

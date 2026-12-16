@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { BoboPicker, type ChosenSet } from "../BoboPicker";
+import type { ChosenSet } from "../BoboPicker";
 import { playButton, playField } from "../PlayUI";
-import { PICKERS } from "@/lib/play/catalog";
+import { GameLobby } from "../GameLobby";
 import type { TankRoomSnapshot } from "@/lib/play/tank-rooms";
 import { ARENA, createArena, IDLE, pilot, updateArena, type Arena, type Command } from "./arena";
 import { drawArena } from "./draw";
@@ -25,7 +25,8 @@ async function request<T>(body: object, signal?: AbortSignal) {
   return data as T;
 }
 
-export default function TankPlayground({ tags, named }: { tags: { slug: string; name: string }[]; named: boolean }) {
+export default function TankPlayground({ tags, named, shareCode }: { shareCode: string | null; tags: { slug: string; name: string }[]; named: boolean }) {
+  const [mode, setMode] = useState<"solo" | "create" | "join">("solo");
   const [chosen, setChosen] = useState<ChosenSet | null>(null);
   const [room, setRoom] = useState<TankRoomSnapshot | null>(null);
   const [solo, setSolo] = useState(false);
@@ -152,19 +153,19 @@ export default function TankPlayground({ tags, named }: { tags: { slug: string; 
     return () => { cancelAnimationFrame(frame); clear(); };
   }, [playing, solo]);
 
-  function startSolo() {
+  function startSolo(skin = artwork) {
     clear();
-    local.current = createArena([{ id: PLAYER, name: "你", skin: artwork?.thumb ?? null }, { id: BOT, name: "巡场机", skin: null }]);
+    local.current = createArena([{ id: PLAYER, name: "你", skin: skin?.thumb ?? null }, { id: BOT, name: "巡场机", skin: null }]);
     setLocalHud({ ...local.current }); setError(""); setSolo(true);
     surface.current?.focus({ preventScroll: true });
   }
 
-  async function lobby(action: string) {
-    if (actionLock.current || !artwork) return;
+  async function lobby(action: string, skin = artwork) {
+    if (actionLock.current || !skin) return;
     actionLock.current = true; setBusy(true); setError("");
     try {
       if (action === "leave") { accept(null); clear(); }
-      const next = await request<TankRoomSnapshot>({ action, item: artwork.id, seats, code: room?.code ?? code.trim().toUpperCase() });
+      const next = await request<TankRoomSnapshot>({ action, item: skin.id, seats, code: room?.code ?? code.trim().toUpperCase() });
       if (action !== "leave") accept(next);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "连接中断。"); }
     finally { setBusy(false); actionLock.current = false; }
@@ -179,24 +180,50 @@ export default function TankPlayground({ tags, named }: { tags: { slug: string; 
     aim.current = Math.atan2(y - tank.y, x - tank.x);
   }
 
-  if (!chosen) return <BoboPicker game="tank" config={PICKERS.tank} shareCode={null} tags={tags} onChoose={setChosen} />;
+  const modes = { solo: "单人试炼", create: "创建房间", join: "加入房间" };
+  const online = mode !== "solo";
+  const validCode = /^[0-9a-f]{8}$/i.test(code.trim());
+  function select(next: typeof mode) {
+    setMode(next);
+    setError("");
+  }
   const arena = solo ? localHud : room?.arena;
   const headline = arena?.finished ? (arena.winner ? (arena.winner === (solo ? PLAYER : room?.player) ? "你赢得了本场" : "本场胜者 · " + arena.tanks.find(({ id }) => id === arena.winner)?.name) : "本场平局") : null;
   return <div className="space-y-4">
     {error && <p role="alert" className="border border-vermilion px-3 py-2 text-sm">{error}</p>}
     {recovering && <p role="status" className="text-sm text-bone-dim">正在重新连接房间…</p>}
-    {!playing && !room && <section className="tank-panel space-y-4" aria-label="对战设置">
-      <div className="flex items-center gap-3">{artwork?.thumb && <img src={artwork.thumb} alt="" className="size-12 rounded-full object-cover" />}<span className="mr-auto">{artwork?.name}</span><button className={playButton} onClick={() => setChosen(null)}>更换涂装</button></div>
-      <button className={playButton} onClick={startSolo}>单人试炼 · 对战巡场机</button>
-      {named ? <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-4">
-        <select aria-label="房间人数" className={playField} value={seats} onChange={(event) => setSeats(Number(event.target.value))}>{[2,3,4].map((n) => <option key={n} value={n}>{n} 人房</option>)}</select>
-        <button className={playButton} disabled={busy} onClick={() => void lobby("create")}>创建房间</button>
-        <input className={playField + " w-36 uppercase"} aria-label="房间号" maxLength={8} placeholder="8 位房间号" value={code} onChange={(event) => setCode(event.target.value)} />
-        <button className={playButton} disabled={busy || !/^[0-9a-f]{8}$/i.test(code.trim())} onClick={() => void lobby("join")}>加入房间</button>
-      </div> : <p className="text-sm text-bone-dim">联机需使用访客名字。请先在 <a href="/" className="underline">陈列室</a> 留名。</p>}
-    </section>}
+    <div hidden={playing || !!room}>
+      <GameLobby game="tank" shareCode={shareCode} tags={tags} active={modes[mode]}
+        tip="用方向键或屏幕按钮移动，留意墙上的反弹路线。"
+        busy={busy} disabled={(online && !named) || (mode === "join" && !validCode)}
+        startLabel={online ? modes[mode] : "开始游戏"}
+        modes={[
+          { label: modes.solo, select: () => select("solo"), description: "和巡场机一对一练习，随时可以退出重来。" },
+          { label: modes.create, select: () => select("create"), description: "选择房间人数，把房间号发给朋友。至少两人到齐后由你开始对战。" },
+          { label: modes.join, select: () => select("join"), description: "输入朋友发来的 8 位房间号，进入后等待房主开始对战。" },
+        ]}
+        onChoose={(choice) => {
+          setChosen(choice);
+          if (mode === "solo") startSolo(choice.items[0]);
+          else void lobby(mode, choice.items[0]);
+        }}>
+        {online && (!named ? <p className="text-sm text-bone-dim">联机需要访客名字，请先在
+          <a href="/" className="mx-1 underline">陈列室</a>留名。</p> :
+          mode === "create" ? <label className="flex items-center gap-3 text-sm">房间人数
+            <select className={playField} value={seats} onChange={(event) => setSeats(Number(event.target.value))}>
+              {[2, 3, 4].map((n) => <option key={n} value={n}>{n} 人房</option>)}
+            </select>
+          </label> : <label className="flex flex-wrap items-center gap-3 text-sm">房间号
+            <input className={playField + " w-40 uppercase"} maxLength={8} placeholder="8 位房间号" value={code}
+              onChange={(event) => setCode(event.target.value.trim())} autoCapitalize="characters" spellCheck={false} />
+            {!!code && !validCode && <span className="text-bone-dim">请输入 8 位数字或字母 A–F</span>}
+          </label>)}
+      </GameLobby>
+    </div>
     {room && !playing && <section className="tank-panel space-y-4" aria-label="联机房间">
       <p className="font-mono-label">房间 <strong className="select-all text-[#ffd17d]">{room.code}</strong> · {room.players.length} / {room.seats}</p>
+      <p className="text-sm text-bone-dim">{room.host === room.player
+        ? "将上方房间号发给朋友，至少两人即可开始。" : "已加入房间，等待房主开始对战。"}</p>
       <ul className="flex flex-wrap gap-2">{room.players.map((player) => <li className="border border-hair px-2 py-1" key={player.id}>{player.name}{room.host === player.id && " · 房主"}</li>)}</ul>
       <div className="flex gap-2">{room.host === room.player && <button className={playButton} disabled={busy || room.players.length < 2} onClick={() => void lobby("start")}>开始对战</button>}<button className={playButton} disabled={busy} onClick={() => void lobby("leave")}>离开房间</button></div>
     </section>}
@@ -213,7 +240,7 @@ export default function TankPlayground({ tags, named }: { tags: { slug: string; 
           onPointerMove={point} onPointerDown={(event) => { surface.current?.focus({ preventScroll: true }); event.currentTarget.setPointerCapture(event.pointerId); point(event); pointShot.current = true; aimShotUntil.current = performance.now() + 900; }}
           onPointerUp={() => { pointShot.current = false; }} onLostPointerCapture={() => { pointShot.current = false; }} />
         {headline && <div className="tank-result" role="status"><h2 className="font-serif text-3xl">{headline}</h2>
-          {solo ? <button className={playButton} onClick={startSolo}>再战一场</button> : room?.host === room?.player && <button className={playButton} onClick={() => void lobby("start")} disabled={busy || !room || room.players.length < 2}>再战一场</button>}</div>}
+          {solo ? <button className={playButton} onClick={() => startSolo()}>再战一场</button> : room?.host === room?.player && <button className={playButton} onClick={() => void lobby("start")} disabled={busy || !room || room.players.length < 2}>再战一场</button>}</div>}
       </div>
       <div className="tank-controls" aria-label="坦克触屏操作">{buttons.map(([key, label, name]) =>
         <button type="button" key={key} className={playButton} aria-label={name} disabled={Boolean(headline)}

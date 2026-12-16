@@ -95,10 +95,11 @@ html { scrollbar-width: thin; scrollbar-color: var(--color-hair) var(--color-ink
   .wall-grid { --wall-cols: 4; }
 }
 
-/* The 40px TopBar plus its hairline border and a little breathing room. */
+/* Other pages keep the compact 41px rail. */
 .plate,
-.feature {
-  scroll-margin-top: 56px;
+.feature,
+.issue {
+  scroll-margin-top: calc(var(--wall-header, 41px) + 15px);
 }
 
 .plate {
@@ -666,7 +667,7 @@ html[data-lightbox-transition]::view-transition { pointer-events: none; }
   .catalog-index {
     display: block;
     position: fixed;
-    inset: 48px auto 8px 0;
+    inset: calc(var(--wall-header) + 7px) auto 8px 0;
     z-index: 35;
     width: 56px;
     color: var(--color-bone-dim);
@@ -829,7 +830,7 @@ html[data-lightbox-transition]::view-transition { pointer-events: none; }
   .catalog-index [data-anchor="true"] { anchor-name: --index-preview; }
   .catalog-preview {
     position-anchor: --index-preview;
-    top: max(48px, calc(anchor(center) - 52px));
+    top: max(var(--wall-header), calc(anchor(center) - 52px));
     left: calc(anchor(right) + 8px);
     position-try-fallbacks: --catalog-preview-above;
   }
@@ -1040,13 +1041,13 @@ html[data-wall-mode-transition]::view-transition-new(root) {
 /* Full-height reading pages use the document scroller so the shared index and TopBar stay in place. */
 html[data-wall-reader] { scroll-snap-type: y mandatory; }
 html[data-wall-reader] .home-gallery > footer { scroll-snap-align: end; }
-.reader-main { margin-block-start: -41px; padding-block-start: 0; }
+.reader-main { margin-block-start: calc(-1 * var(--wall-header)); padding-block-start: 0; }
 .reader-screen {
   position: relative;
   isolation: isolate;
   box-sizing: border-box;
   height: 100dvh;
-  padding-block-start: 41px;
+  padding-block-start: var(--wall-header);
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
@@ -1054,7 +1055,7 @@ html[data-wall-reader] .home-gallery > footer { scroll-snap-align: end; }
 .reader-blur {
   position: absolute;
   z-index: -1;
-  inset: 41px 0 0;
+  inset: var(--wall-header) 0 0;
   background: center / cover no-repeat;
   opacity: .15;
 }
@@ -1178,7 +1179,7 @@ html[data-wall-reader] .home-gallery > footer { scroll-snap-align: end; }
   --hall-media-height: 52dvh;
   position: relative;
   margin-block: 48px;
-  scroll-margin-top: 41px;
+  scroll-margin-top: var(--wall-header);
   overflow-anchor: none;
 }
 .hall-sticky { position: relative; }
@@ -1225,7 +1226,7 @@ html[data-wall-reader] .home-gallery > footer { scroll-snap-align: end; }
   position: relative;
   flex: 0 0 auto;
   scroll-snap-align: center;
-  scroll-margin-top: 48px;
+  scroll-margin-top: calc(var(--wall-header) + 7px);
 }
 .hall-image {
   position: relative;
@@ -1278,10 +1279,10 @@ html[data-wall-reader] .home-gallery > footer { scroll-snap-align: end; }
 
 html[data-wall-canvas] { overflow: hidden; }
 html[data-wall-canvas] .home-gallery > footer { display: none; }
-.canvas-main { min-height: calc(100dvh - 41px); }
+.canvas-main { min-height: calc(100dvh - var(--wall-header)); }
 .canvas-viewport {
   position: fixed;
-  inset: 41px 0 0;
+  inset: var(--wall-header) 0 0;
   z-index: 25;
   overflow: hidden;
   background: var(--color-ink);

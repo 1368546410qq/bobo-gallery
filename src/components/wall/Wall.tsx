@@ -68,7 +68,7 @@ function WallContent({ empty }: { empty: ReactNode }) {
       {notice ? (
         <div
           role="status"
-          className="fixed left-1/2 top-12 z-[70] -translate-x-1/2 border border-hair bg-ink-2 px-3 py-1.5 font-mono-label text-[10px] text-bone-dim shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+          className="fixed left-1/2 top-[calc(var(--wall-header,41px)+7px)] z-[70] -translate-x-1/2 border border-hair bg-ink-2 px-3 py-1.5 font-mono-label text-[10px] text-bone-dim shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
         >
           {notice}
         </div>

@@ -18,8 +18,8 @@ export function PlayBar({ inside = false }: { inside?: boolean }) {
 
 export function ScoreBoard({ title, board }: { title: string; board: Leaderboard }) {
   return (
-    <section className="space-y-2 border-t border-hair py-4">
-      <h2 className="font-serif text-lg">{title}</h2>
+    <details className="space-y-2 border-t border-hair py-3 text-sm">
+      <summary className="cursor-pointer">{title}</summary>
       <p className={playMeta}>我的最好成绩：{board.mine ? `${board.mine.score} 分 · 第 ${board.mine.rank} 名` : "—"}</p>
       {board.top.length ? (
         <ol aria-label={`${title}前 20 名`} className="space-y-1">
@@ -33,6 +33,6 @@ export function ScoreBoard({ title, board }: { title: string; board: Leaderboard
           ))}
         </ol>
       ) : <p className="text-sm text-bone-dim">暂无成绩。</p>}
-    </section>
+    </details>
   );
 }

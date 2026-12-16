@@ -10,7 +10,8 @@ import {
 } from "@/lib/query";
 import { getVisitor } from "@/lib/visitor";
 import { pinWallCovers, WALL_PAGE_SIZE } from "@/lib/wall-order";
-import { BarSep, TopBar } from "@/components/site/TopBar";
+import { HeaderPanel } from "@/components/site/HeaderPanel";
+import "@/components/site/home-header.css";
 import { EmptyState } from "@/components/site/EmptyState";
 import { NameChip } from "@/components/site/NameChip";
 import { SearchField } from "@/components/site/SearchField";
@@ -21,7 +22,7 @@ import { WallProvider } from "@/components/wall/WallProvider";
 import { WallFilterLink, WallModeToggle } from "@/components/wall/WallControls";
 import { wallHref } from "@/components/wall/format";
 import BoboGuide from "@/components/site/BoboGuide";
-import { getGuideConfig } from "@/lib/bobo-guide";
+import { getPublicGuide } from "@/lib/bobo-guide";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,8 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const tags = listPublicTags();
   const collections = listPublishedCollections();
   const total = countPublicItems();
+  const guide = getPublicGuide();
+  const filtered = Boolean(q || tag || sort === "likes");
   const activeTag = tag ? (tags.find((entry) => entry.slug === tag) ?? null) : null;
 
   const emptyTitle = q
@@ -79,98 +82,69 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         filter={filters}
         requestedView={Array.isArray(params.view) ? params.view[0] : params.view}
       >
-        <TopBar>
-          <Link href="/" className="shrink-0 font-serif text-[13px] tracking-[0.18em] text-bone">
-            波波陈列室
-          </Link>
-          <BarSep />
-          <Link href="/upload" className="bar-cta" title="把你的图交上来，管理员审核后上墙">
-            投稿
-          </Link>
-          <Link href="/play" prefetch={false} className="bar-quiet">游乐场</Link>
-          <Link
-            href="/admin"
-            className={session ? "bar-admin-on" : "bar-quiet"}
-            title={session ? `已登录：${session.username}，进入后台审核` : "管理员入口：审核、整理、删除"}
-          >
-            {session ? `管理 · ${session.username}` : "管理"}
-          </Link>
-          {visitor ? <NameChip name={visitor.name} pendingName={visitor.pendingName} /> : null}
-          <BarSep />
-          <SearchField current={filters} />
-          <SortToggle current={filters} />
-          <WallModeToggle />
-          <BoboGuide configured={Boolean(getGuideConfig().sealedKey)} />
-          <BarSep />
-          <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标本 {total} 件</span>
-
-          {q ? (
-            <>
-              <BarSep />
-              <span className="shrink-0 max-w-[18ch] truncate border-b border-bone-dim/40 pb-px font-serif text-[12px] text-bone" title="正在按这个词筛选">
-                「{q}」
-              </span>
-              <WallFilterLink
-                filters={{ tag, sort }}
-                className="shrink-0 font-mono-label text-[10px] text-bone-dim hover:text-bone"
-                title="清除搜索"
-              >
-                清除
-              </WallFilterLink>
-            </>
-          ) : null}
-
-          {activeTag ? (
-            <>
-              <BarSep />
-              <WallFilterLink
-                filters={{ q, sort }}
-                className="shrink-0 border-b border-bone-dim/40 pb-px font-serif text-[12px] text-bone"
-                title="清除标签筛选"
-              >
-                #{activeTag.name} 全部
-              </WallFilterLink>
-            </>
-          ) : null}
-
-          {collections.length > 0 ? (
-            <>
-              <BarSep />
-              <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">合集</span>
-              {collections.map((collection) => (
-                <Link
-                  key={collection.id}
-                  href={`/c/${collection.slug}`}
-                  className="shrink-0 font-serif text-[12px] text-bone-dim hover:text-bone"
-                >
-                  {collection.title}
+        <header className="home-header" id="home-header">
+          <nav aria-label="陈列室">
+            <Link href="/" className="home-brand">波波陈列室</Link>
+            <HeaderPanel
+              kind="browse"
+              label="搜索馆藏、排序、标签和合集"
+              trigger={<>
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+                  <circle cx="8.5" cy="8.5" r="6" /><path d="m13 13 5 5" />
+                </svg>
+                <span className="browse-label">{filtered ? "已筛选" : "馆藏"}</span>
+                <span className="browse-caption">
+                  {q || (tag ? `#${activeTag?.name ?? tag}` : sort === "likes" ? "最热" : `${total} 件`)}
+                </span>
+              </>}
+            >
+              <SearchField current={filters} />
+              <div className="browse-row">
+                <SortToggle current={filters} />
+                {filtered && <WallFilterLink filters={{}}>重置全部</WallFilterLink>}
+              </div>
+              {tag && <WallFilterLink className="browse-active" filters={{ q, sort }} title="清除标签筛选">
+                #{activeTag?.name ?? tag} ×
+              </WallFilterLink>}
+              {collections.length > 0 && <section>
+                <h2>合集</h2>
+                <div className="browse-links">
+                  {collections.map((collection) => (
+                    <Link key={collection.id} href={`/c/${collection.slug}`}>{collection.title}</Link>
+                  ))}
+                </div>
+              </section>}
+              {tags.length > 0 && <section>
+                <h2>标签</h2>
+                <div className="browse-links">
+                  {tags.map((entry) => (
+                    <WallFilterLink key={entry.slug} filters={{ q, tag: entry.slug, sort }}
+                      aria-current={tag === entry.slug ? "true" : undefined}>
+                      #{entry.name} <small>{entry.count}</small>
+                    </WallFilterLink>
+                  ))}
+                </div>
+              </section>}
+            </HeaderPanel>
+            <WallModeToggle />
+            <div className="home-actions">
+              {guide && <BoboGuide {...guide} />}
+              <Link href="/play" prefetch={false}>游乐场</Link>
+              <Link href="/upload" className="bar-cta" title="管理员审核后上墙">投稿</Link>
+              <HeaderPanel kind="account" label="个人与管理" trigger={<>
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+                  <circle cx="10" cy="6" r="3.4" /><path d="M3 18v-1a7 5 0 0 1 14 0v1" />
+                </svg>
+                {visitor && <span className="account-name">{visitor.name}</span>}
+              </>}>
+                {visitor && <NameChip name={visitor.name} pendingName={visitor.pendingName} />}
+                <Link href="/admin" className={session ? "bar-admin-on" : "bar-quiet"}>
+                  {session ? `管理 · ${session.username}` : "管理员入口"}
                 </Link>
-              ))}
-            </>
-          ) : null}
-
-          {tags.length > 0 ? (
-            <>
-              <BarSep />
-              <span className="shrink-0 font-mono-label text-[10px] text-bone-dim">标签</span>
-              {tags.map((entry) => {
-                const active = activeTag?.slug === entry.slug;
-                return (
-                  <WallFilterLink
-                    key={entry.slug}
-                    filters={{ q, tag: entry.slug, sort }}
-                    className={`shrink-0 font-serif text-[12px] hover:text-bone ${
-                      active ? "border-b border-bone-dim/40 pb-px text-bone" : "text-bone-dim"
-                    }`}
-                  >
-                    #{entry.name}
-                    <span className="ml-1 font-mono-label text-[9px] text-bone-dim/70">{entry.count}</span>
-                  </WallFilterLink>
-                );
-              })}
-            </>
-          ) : null}
-        </TopBar>
+              </HeaderPanel>
+            </div>
+          </nav>
+        </header>
 
         <HomeWall empty={<EmptyState title={emptyTitle} note={emptyNote} />} />
       </WallProvider>

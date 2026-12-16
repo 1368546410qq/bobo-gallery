@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "./route";
 
-const mocks = vi.hoisted(() => ({ identified: true, configured: true }));
+const mocks = vi.hoisted(() => ({ identified: true, configured: true, enabled: true }));
 vi.mock("@/lib/visitor", () => ({ getVisitorFromCookie: async () => mocks.identified ? { id: "visitor-1" } : null }));
-vi.mock("@/lib/bobo-guide", () => ({ getGuideConfig: () => ({ model: "deepseek-v4-flash", skill: "馆员指令", sealedKey: mocks.configured ? "encrypted" : undefined }),
+vi.mock("@/lib/bobo-guide", () => ({ getGuideConfig: () => ({ enabled: mocks.enabled, model: "deepseek-v4-flash", skill: "馆员指令", sealedKey: mocks.configured ? "encrypted" : undefined }),
   unsealGuideKey: () => "test-only-key" }));
 vi.mock("@/lib/ratelimit", () => ({ consume: () => ({ allowed: true }) }));
 vi.mock("@/lib/upload-guard", () => ({ requestIpHash: () => "hashed" }));
@@ -11,8 +11,16 @@ vi.mock("@/lib/upload-guard", () => ({ requestIpHash: () => "hashed" }));
 const request = (role = "user") => new Request("http://localhost/api/bobo", { method: "POST", headers: { "content-type": "application/json" },
   body: JSON.stringify({ messages: [{ role, content: "你好" }] }) });
 
-beforeEach(() => { mocks.identified = mocks.configured = true; });
+beforeEach(() => { mocks.identified = mocks.configured = mocks.enabled = true; });
 afterEach(() => vi.unstubAllGlobals());
+
+it("refuses an existing visitor's chat after the guide is disabled even with a saved key", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  mocks.enabled = false;
+  expect((await POST(request())).status).toBe(403);
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("sends the stored skill and visitor message to DeepSeek without returning the key", async () => {
   const deepseek = vi.fn(async (_url: string, init: RequestInit) => {

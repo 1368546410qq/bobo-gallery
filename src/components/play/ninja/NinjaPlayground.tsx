@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MODE_LABELS, NINJA_MODES, PICKERS, type NinjaMode } from "@/lib/play/catalog";
+import { MODE_LABELS, NINJA_MODES, type NinjaMode } from "@/lib/play/catalog";
 import type { Leaderboard } from "@/lib/play/scores";
-import { BoboPicker, type ChosenSet } from "../BoboPicker";
+import type { ChosenSet } from "../BoboPicker";
+import { GameLobby } from "../GameLobby";
 import { GameShell, type RoundResult } from "../GameShell";
 import { PlayResult } from "../PlayResult";
-import { playButton, playMeta, ScoreBoard } from "../PlayUI";
+import { playMeta, ScoreBoard } from "../PlayUI";
 import { makeNinjaProgram, type NinjaHud } from "./program";
 import { cutRate, roundSeconds, type NinjaStats } from "./simulation";
 import { POWERUPS } from "./draw";
@@ -160,20 +161,19 @@ export default function NinjaPlayground({ shareCode, tags, initialBoards, named,
   return (
     <>
       <div hidden={chosen !== null} className="space-y-5">
-        <fieldset className="space-y-2">
-          <legend className="mb-2 font-serif text-xl">选择模式</legend>
-          <div className="flex flex-wrap gap-2">
-            {NINJA_MODES.map((id) => (
-              <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}
-                className={`${playButton} ${mode === id ? "border-vermilion" : ""}`}>{MODE_LABELS[id]}</button>
-            ))}
-            {dailyChosen && <button type="button" className={playButton} onClick={() => {
-              setPlayingDaily(true); setChosen(dailyChosen);
-            }}>{MODE_LABELS["ninja-daily"]}</button>}
-          </div>
-          <p className="text-sm text-bone-dim">{MODE_DESCRIPTION[mode]}</p>
-        </fieldset>
-        <BoboPicker game="ninja" config={PICKERS.ninja} tags={tags} shareCode={shareCode} onChoose={setChosen} />
+        <GameLobby game="ninja" shareCode={shareCode} tags={tags} onChoose={setChosen}
+          active={MODE_LABELS[roundMode]} fixed={playingDaily ? dailyChosen : null}
+          tip="按住快速划过波波，一次划中多个可得连切奖励。"
+          trails={["", "red", "stars", "gold"]}
+          modes={[
+            ...NINJA_MODES.map((id) => ({
+              label: MODE_LABELS[id], description: MODE_DESCRIPTION[id],
+              select: () => { setPlayingDaily(false); setMode(id); },
+            })),
+            { label: MODE_LABELS["ninja-daily"], select: () => setPlayingDaily(true),
+              unavailable: dailyChosen ? undefined : "暂缺",
+              description: `用今天指定的波波参加 ${MODES.arcadeSeconds} 秒街机挑战，争夺今日排名。` },
+          ]} />
         <NinjaAchievements unlocked={unlocked} />
       </div>
       {chosen && <NinjaRound chosen={chosen} mode={roundMode} board={board} named={named} period={period}
@@ -181,7 +181,7 @@ export default function NinjaPlayground({ shareCode, tags, initialBoards, named,
         onAchievements={setUnlocked}
         onScored={(next) => setBoards((prev) => ({ ...prev, [roundMode]: next }))} />}
       {roundMode !== "ninja-zen" && <ScoreBoard title={`波波忍者 · ${MODE_LABELS[roundMode]}排行榜`} board={board} />}
-      {!chosen && mode !== "ninja-zen" && initialBoards["ninja-timed"] && <ScoreBoard
+      {!chosen && roundMode !== "ninja-zen" && initialBoards["ninja-timed"] && <ScoreBoard
         title={`波波忍者 · ${MODE_LABELS["ninja-timed"]}排行榜`} board={initialBoards["ninja-timed"]} />}
     </>
   );

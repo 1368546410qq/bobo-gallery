@@ -10,6 +10,7 @@ import { defaultMode, gridMode, wallModeIds, wallModes } from "./modes";
 import type { Destination, JumpOptions } from "./modes/types";
 import { resolveWallView } from "./modes/view";
 import { useCurrentPlate } from "./use-current-plate";
+import { wallHeaderHeight } from "./plate-anchor";
 import { useWallIndex } from "./use-wall-index";
 import { WallContext, type WallFilter } from "./wall-context";
 
@@ -284,10 +285,11 @@ export function WallProvider({ initial, filter, layout = "grid", coverIds = NO_C
   const findWallMedia = useCallback((id: string) => {
     const candidates = [...document.querySelectorAll<HTMLElement>("[data-item-media]")].filter(element =>
       element.dataset.itemMedia === id && !element.closest(".lb-overlay"));
+    const header = wallHeaderHeight();
     const visible = candidates.filter(element => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
-      return rect.width > 0 && rect.height > 0 && rect.bottom > 41 && rect.top < innerHeight &&
+      return rect.width > 0 && rect.height > 0 && rect.bottom > header && rect.top < innerHeight &&
         rect.right > 0 && rect.left < innerWidth && style.visibility !== "hidden" && Number(style.opacity) > 0;
     });
     const focused = document.activeElement;

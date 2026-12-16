@@ -53,7 +53,6 @@ export function GameShell({ chosen, program, best, finishLabel, hud, instruction
   const [playSound] = useState(createSound);
   const activePointers = useRef(new Set<number>());
   const initialBest = useRef(best);
-  const guideKey = `bobo:play:guide:${chosen.set.game}`;
   const guideSteps = GUIDES[chosen.set.game];
   const total = selections(chosen.set).length;
   const { assetPixels, maxDurationMs } = program;
@@ -70,13 +69,8 @@ export function GameShell({ chosen, program, best, finishLabel, hud, instruction
     };
   }, []);
 
-  useEffect(() => {
-    try { if (!localStorage.getItem(guideKey)) setGuide(0); } catch { /* Storage is optional. */ }
-  }, [guideKey]);
-
   function closeGuide() {
     setGuide(-1);
-    try { localStorage.setItem(guideKey, "1"); } catch { /* Storage is optional. */ }
   }
 
   function changeSettings(next: PlaySettings) {
@@ -145,6 +139,16 @@ export function GameShell({ chosen, program, best, finishLabel, hud, instruction
     update("playing");
     canvas.current?.focus({ preventScroll: true });
   }
+
+  // The lobby already received the start gesture. Don't ask for it again after loading.
+  useEffect(() => {
+    if (!bitmaps || phaseRef.current !== "start") return;
+    begin();
+    if (document.hidden || !document.hasFocus()) pause();
+    else frame.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    // The initial asset load owns this transition. Replays call begin directly.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bitmaps]);
 
   function pause() {
     if (phaseRef.current !== "playing" && phaseRef.current !== "countdown") return;
@@ -271,7 +275,10 @@ export function GameShell({ chosen, program, best, finishLabel, hud, instruction
   }
 
   return (
-    <div ref={frame} className="play-console scroll-mt-12 space-y-3 border border-hair bg-ink p-3 fullscreen:overflow-auto sm:p-4">
+    <div ref={frame}
+      onPointerDownCapture={() => { if (audio.current?.state === "suspended") unlockAudio(); }}
+      onKeyDownCapture={() => { if (audio.current?.state === "suspended") unlockAudio(); }}
+      className="play-console scroll-mt-12 space-y-3 border border-hair bg-ink p-3 fullscreen:overflow-auto sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="play-score mr-auto"><span className={playMeta}>分数</span> <strong>{score}</strong> <span className={playMeta}>最高 {best ?? "—"}</span></p>
         <button type="button" className={playButton} aria-pressed={muted} onClick={() => {
@@ -328,10 +335,11 @@ export function GameShell({ chosen, program, best, finishLabel, hud, instruction
             </> : phase === "countdown" ? <p role="status" className="font-serif text-5xl text-vermilion">{countdown}</p> : <>
             {phase === "start" && failed && <p role="alert">素材加载失败。</p>}
             {phase === "start" && !bitmaps && !failed && <p role="status">正在准备标本… {progress} / {total}</p>}
-            {phase === "start" && instructions && <p className="max-w-[15rem] text-xs leading-relaxed text-bone-dim">{instructions}</p>}
-            {phase === "start" && bitmaps && <button type="button" className={playButton} onClick={begin}>开始</button>}
+            {phase === "paused" && instructions && <details className="max-w-[15rem] text-xs leading-relaxed text-bone-dim">
+              <summary>操作说明</summary>{instructions}
+            </details>}
             {phase === "paused" && <button type="button" className={playButton} onClick={continueRound}>继续</button>}
-            <button type="button" className={playButton} onClick={() => setSettingsOpen(true)}>设置</button>
+            {phase === "paused" && <button type="button" className={playButton} onClick={() => setSettingsOpen(true)}>设置</button>}
             <button type="button" className={playButton} onClick={onRepick}>换一套波波</button>
             </>}
           </div>

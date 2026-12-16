@@ -32,10 +32,10 @@ export default async function PlayGamePage({ params, searchParams }: {
   return (
     <>
       <PlayBar inside />
-      <main data-play-game={game} className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">
+      <main data-play-game={game} className="mx-auto max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-8 sm:py-8">
         <header className="play-game-title space-y-2">
           {test && <p className={playMeta}>G1 · 框架测试</p>}
-          <h1 className="font-serif text-4xl">{test ? "波波游乐场 · 测试台" : entry.name}</h1>
+          <h1 className="font-serif text-3xl sm:text-4xl">{test ? "波波游乐场 · 测试台" : entry.name}</h1>
           <p className="text-sm text-bone-dim">{test ? "选一套波波，点击画布盖章。此成绩不计入正式榜单。" : entry.description}</p>
         </header>
         {test ? (
@@ -59,7 +59,7 @@ export default async function PlayGamePage({ params, searchParams }: {
               "ninja-daily": daily?.board ?? { top: [], mine: null },
             }} named={Boolean(visitor)} />
         ) : game === "tank" ? (
-          <TankEntry tags={listPublicTags()} named={Boolean(visitor)} />
+          <TankEntry key={shareCode ?? ""} shareCode={shareCode} tags={listPublicTags()} named={Boolean(visitor)} />
         ) : (
           <RunnerEntry key={shareCode ?? ""} shareCode={shareCode} tags={listPublicTags()} daily={daily}
             initialBoard={getLeaderboard("runner-endless", visitor?.id ?? null)} named={Boolean(visitor)} />

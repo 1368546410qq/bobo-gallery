@@ -1,4 +1,4 @@
-import { plateId, revealPlate } from "../plate-anchor";
+import { plateId, revealPlate, wallHeaderHeight } from "../plate-anchor";
 import { hallPosition } from "./hall-model";
 import type { Destination } from "./types";
 
@@ -17,17 +17,17 @@ export function jumpToHall({ itemId, issueId, onArrive, instant }: Destination) 
   const offset = issueId ? 0 : hallPosition({ left: element.offsetLeft, width: element.offsetWidth }, viewport.clientWidth, travel);
   const behavior = instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
   const top = hall.getBoundingClientRect().top + window.scrollY;
+  const target = desktop ? top + offset : top - wallHeaderHeight();
   const scroll = () => {
-    if (desktop) window.scrollTo({ top: top + offset, behavior });
-    else {
+    if (!desktop) {
       // Set the horizontal position directly so the single vertical scrollend is also
       // the arrival signal. Manual swipes retain the native horizontal snap behavior.
       viewport.scrollTo({ left: offset, behavior: "instant" });
-      window.scrollTo({ top: top - 41, behavior });
     }
+    window.scrollTo({ top: target, behavior });
   };
   return { anchor, cleanup: revealPlate(element, onArrive, Boolean(issueId || instant), instant, {
-    top: desktop ? top + offset : top - 41,
+    top: target,
     run: scroll,
   }) };
 }

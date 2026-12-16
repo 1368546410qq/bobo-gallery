@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PICKERS } from "@/lib/play/catalog";
 import { playDate } from "@/lib/play/random";
 import type { Leaderboard } from "@/lib/play/scores";
 import type { GameAsset } from "../assets";
-import { BoboPicker, type ChosenSet } from "../BoboPicker";
+import type { ChosenSet } from "../BoboPicker";
+import { GameLobby } from "../GameLobby";
 import { GameShell, type RoundResult } from "../GameShell";
 import { PlayResult } from "../PlayResult";
 import { playButton, playMeta, ScoreBoard } from "../PlayUI";
@@ -172,14 +172,15 @@ export default function MergePlayground({ shareCode, tags, initialBoard, named, 
   return (
     <>
       <div hidden={chosen !== null}>
-        <div className="mb-3 flex flex-wrap gap-2" aria-label="合成模式">
-          <button className={`${playButton} aria-pressed:border-vermilion`} type="button" aria-pressed={mode === "classic"} onClick={() => setMode("classic")}>经典</button>
-          <button className={`${playButton} aria-pressed:border-vermilion`} type="button" aria-pressed={mode === "zen"} onClick={() => setMode("zen")}>禅意</button>
-          <button className={playButton} type="button" disabled={!dailyChoice} onClick={() => {
-            if (dailyChoice) { setMode("daily"); setChosen(dailyChoice); }
-          }}>今日挑战</button>
-        </div>
-        <BoboPicker game="merge" config={PICKERS.merge} tags={tags} shareCode={shareCode} onChoose={setChosen} />
+        <GameLobby game="merge" shareCode={shareCode} tags={tags} onChoose={setChosen}
+          active={LABELS[mode]} fixed={mode === "daily" ? dailyChoice : null}
+          tip="左右拖动瞄准，松开投下。相同图案碰在一起就会升级。"
+          modes={[
+            { label: LABELS.classic, select: () => setMode("classic"), description: "合成越多，得分越高。别让波波堆过警戒线，可以暂存一个留到下次。" },
+            { label: LABELS.zen, select: () => setMode("zen"), description: "没有警戒线，堆满可以清空上半堆。自由练习，不上榜。" },
+            { label: LABELS.daily, select: () => setMode("daily"), unavailable: dailyChoice ? undefined : "暂缺",
+              description: "大家用同一套波波比拼今日排名。不能暂存，只能使用摇一摇。" },
+          ]} />
       </div>
       {chosen && (
         <GameShell chosen={chosen} program={program} best={mode === "zen" ? null : currentBoard?.mine?.score ?? null}

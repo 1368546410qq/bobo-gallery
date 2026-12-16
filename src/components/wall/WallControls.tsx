@@ -16,7 +16,7 @@ export function WallModeToggle() {
   if (wallModes.length < 2) return null;
 
   return (
-    <span role="group" aria-label="展示模式" className="flex shrink-0 items-center gap-1">
+    <span role="group" aria-label="展示模式" className="wall-modes">
       {wallModes.map(({ id, name, Icon }) => (
         <button
           key={id}
@@ -24,10 +24,9 @@ export function WallModeToggle() {
           title={name}
           aria-label={name}
           aria-pressed={id === mode.id}
-          className={`grid h-7 w-7 place-items-center outline-offset-2 focus-visible:outline focus-visible:outline-vermilion ${id === mode.id ? "text-bone" : "text-bone-dim hover:text-bone"}`}
           onClick={() => switchMode(id)}
         >
-          <Icon />
+          <Icon /> {name}
         </button>
       ))}
     </span>

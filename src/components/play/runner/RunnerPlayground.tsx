@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PICKERS } from "@/lib/play/catalog";
 import { playDate } from "@/lib/play/random";
 import type { Leaderboard } from "@/lib/play/scores";
-import { BoboPicker, type ChosenSet } from "../BoboPicker";
+import type { ChosenSet } from "../BoboPicker";
+import { GameLobby } from "../GameLobby";
 import { GameShell } from "../GameShell";
 import { PlayResult } from "../PlayResult";
 import { playButton, playMeta, ScoreBoard } from "../PlayUI";
@@ -205,7 +205,8 @@ export default function RunnerPlayground({ shareCode, tags, initialBoard, named,
   const [form, setForm] = useState<RunnerForm>("run");
   const [chosen, setChosen] = useState<ChosenSet | null>(null);
   const [board, setBoard] = useState(initialBoard);
-  const [period, setPeriod] = useState<string>();
+  const [playingDaily, setPlayingDaily] = useState(false);
+  const period = playingDaily ? daily?.period : undefined;
   const [dailyBoard, setDailyBoard] = useState(daily?.board);
   const [progress, setProgress] = useState(readProgress);
   const index = COURSE_IDS.indexOf(course);
@@ -233,7 +234,7 @@ export default function RunnerPlayground({ shareCode, tags, initialBoard, named,
       coinRecord,
       daily: recordRunnerTasks(taskPeriod, summary, previousDaily),
       times: STAGE_IDS.map((i) => {
-        const candidates = [stored.times[i], progress.times[i], course === i && summary.cleared ? summary.timeMs : null]
+        const candidates = [stored.times[i], progress.times[i], !period && course === i && summary.cleared ? summary.timeMs : null]
           .filter((value) => value !== null);
         return candidates.length ? Math.min(...candidates) : null;
       }),
@@ -245,53 +246,55 @@ export default function RunnerPlayground({ shareCode, tags, initialBoard, named,
   return (
     <>
       <div hidden={chosen !== null} className="space-y-5">
-        <fieldset>
-          <legend className="mb-2 font-serif text-xl">选择路线</legend>
-          <div className="flex flex-wrap gap-2">
-            {COURSE_IDS.map((id, i) => {
-              const locked = progress.stages.slice(0, i).some((stars) => stars === 0);
-              return <button key={id} type="button" disabled={locked} aria-pressed={course === id}
-                className={`${playButton} ${course === id ? "border-vermilion" : ""}`} onClick={() => setCourse(id)}>
-                {nameOf(id)}{locked ? " · 未解锁" : progress.stages[i] ? ` · ${"★".repeat(progress.stages[i])}` : ""}
-                {id !== "endless" && progress.times[id] !== null && ` · ${(progress.times[id] / 1000).toFixed(2)} 秒`}
-              </button>;
-            })}
-            {daily?.chosen && <button type="button" className={playButton} onClick={() => {
-              setCourse("endless"); setPeriod(daily.period); setChosen(daily.chosen);
-            }}>今日挑战</button>}
-          </div>
-        </fieldset>
-        <p className={playMeta}>
-          累计 {(progress.meters / 1000).toFixed(2)} 公里 · 最远 {progress.longest} 米 · 金币 {progress.coins}
-          {" · "}单局最多 {progress.coinRecord.coins} 金币 · 最高 {progress.combo} 连击 · BOBO {progress.bobo} 次 · 尾迹 {trails.length - 1} / {REWARDS.trails.length}
-        </p>
-        {daily && <div className="space-y-2">
-          <ul className={playMeta} aria-label="今日任务">
-            {runnerDailyTasks(daily.period).map(({ key, label, goal }) => {
-              const value = progress.daily?.period === daily.period ? progress.daily[key] : 0;
-              return <li key={key}>{label} {Math.min(value, goal)} / {goal}{value >= goal && " · ✓ 完成"}</li>;
-            })}
+        <GameLobby game="runner" shareCode={shareCode} tags={tags} onChoose={setChosen}
+          active={playingDaily ? "今日挑战" : nameOf(course)} fixed={playingDaily ? daily?.chosen : null}
+          trails={trails} tip="上滑跳跃，空中可再跳一次。下滑滑铲，能量满后双击冲刺。"
+          modes={[
+            ...COURSE_IDS.map((id, i) => ({
+              label: nameOf(id), select: () => { setPlayingDaily(false); setCourse(id); },
+              unavailable: progress.stages.slice(0, i).some((stars) => stars === 0) ? "通过上一关解锁" : undefined,
+              description: id === "endless" ? "速度逐渐提高，跑得越远得分越高。可用金币复活一次，成绩计入无尽榜。" :
+                `目标 ${STAGES[id].goal / ROUTE.unitPerMeter} 米。${["跟着金币跳过展台，通关解锁库房。", "滑过横梁，跳过坑洞，通关解锁屋顶夜跑。", "借助弹跳垫和移动平台，通关解锁无尽模式。"][id]}`,
+            })),
+            { label: "今日挑战", select: () => setPlayingDaily(true), unavailable: daily?.chosen ? undefined : "暂缺",
+              description: "使用指定主角跑同一条无尽赛道，不能复活。成绩计入今日榜。" },
+          ]}>
+          {!playingDaily && <div role="group" aria-label="角色形态" className="flex items-center gap-2">
+            <span className="mr-1 text-sm text-bone-dim">角色形态</span>
+            {(["run", "roll"] as const).map((value) => <button key={value} type="button" aria-pressed={form === value}
+              className={playButton + " aria-pressed:border-vermilion"} onClick={() => setForm(value)}>
+              {value === "run" ? "奔跑" : "滚球"}
+            </button>)}
+          </div>}
+        </GameLobby>
+        <details className="space-y-3 border-t border-hair py-3 text-sm">
+          <summary>个人纪录与今日任务</summary>
+          <ul className={playMeta}>
+            {STAGE_IDS.map((id) => <li key={id}>{nameOf(id)} · {progress.stages[id] ? "★".repeat(progress.stages[id]) : "未通关"}
+              {progress.times[id] !== null && ` · 最快 ${(progress.times[id] / 1000).toFixed(2)} 秒`}</li>)}
           </ul>
-          {progress.daily?.period === daily.period && runnerDailyTasks(daily.period).every(({ key, goal }) =>
-            (progress.daily?.[key] ?? 0) >= goal) &&
-            <span className="inline-block border border-vermilion px-2 py-0.5 text-sm text-vermilion">今日全勤</span>}
-        </div>}
-        <fieldset>
-          <legend className="mb-2 font-serif text-xl">选择形态</legend>
-          <div className="flex gap-2">
-            <button type="button" aria-pressed={form === "run"} className={`${playButton} ${form === "run" ? "border-vermilion" : ""}`}
-              onClick={() => setForm("run")}>奔跑</button>
-            <button type="button" aria-pressed={form === "roll"} className={`${playButton} ${form === "roll" ? "border-vermilion" : ""}`}
-              onClick={() => setForm("roll")}>滚球</button>
-          </div>
-        </fieldset>
-        <BoboPicker game="runner" config={PICKERS.runner} tags={tags} shareCode={shareCode} onChoose={setChosen} />
+          <p className={playMeta}>
+            累计 {(progress.meters / 1000).toFixed(2)} 公里 · 最远 {progress.longest} 米 · 金币 {progress.coins}
+            {" · "}单局最多 {progress.coinRecord.coins} 金币 · 最高 {progress.combo} 连击 · BOBO {progress.bobo} 次 · 尾迹 {trails.length - 1} / {REWARDS.trails.length}
+          </p>
+          {daily && <div className="space-y-2">
+            <ul className={playMeta} aria-label="今日任务">
+              {runnerDailyTasks(daily.period).map(({ key, label, goal }) => {
+                const value = progress.daily?.period === daily.period ? progress.daily[key] : 0;
+                return <li key={key}>{label} {Math.min(value, goal)} / {goal}{value >= goal && " · ✓ 完成"}</li>;
+              })}
+            </ul>
+            {progress.daily?.period === daily.period && runnerDailyTasks(daily.period).every(({ key, goal }) =>
+              (progress.daily?.[key] ?? 0) >= goal) &&
+              <span className="inline-block border border-vermilion px-2 py-0.5 text-sm text-vermilion">今日全勤</span>}
+          </div>}
+        </details>
       </div>
-      {chosen && <RunnerRound key={`${course}:${period ?? "local"}`} chosen={chosen} course={course} form={period ? "run" : form}
+      {chosen && <RunnerRound key={`${course}:${period ?? "local"}`} chosen={chosen} course={period ? "endless" : course} form={period ? "run" : form}
         best={period ? dailyBoard?.mine?.score ?? null : best} trails={trails} coinRecord={progress.coinRecord} taskPeriod={daily?.period}
         longest={progress.longest}
-        bestTime={course === "endless" ? null : progress.times[course]} named={named} period={period}
-        repick={() => { setChosen(null); setPeriod(undefined); }} onScored={period ? setDailyBoard : setBoard} onFinish={save}
+        bestTime={period || course === "endless" ? null : progress.times[course]} named={named} period={period}
+        repick={() => { setChosen(null); setPlayingDaily(false); }} onScored={period ? setDailyBoard : setBoard} onFinish={save}
         onAdvance={() => setCourse(COURSE_IDS[Math.min(index + 1, COURSE_IDS.length - 1)])} />}
       <ScoreBoard title={period ? "波波酷跑 · 今日挑战" : "波波酷跑 · 无尽排行榜"} board={period && dailyBoard ? dailyBoard : board} />
     </>

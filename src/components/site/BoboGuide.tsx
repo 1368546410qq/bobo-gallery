@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 type Message = { role: "assistant" | "user"; content: string };
 const suggestions = ["第一次来，怎么逛？", "怎样把我的作品投到陈列室？"];
 
-export default function BoboGuide({ configured }: { configured: boolean }) {
+export default function BoboGuide({ configured, avatarUrl }: { configured: boolean; avatarUrl: string | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const pending = useRef(false);
@@ -13,6 +13,9 @@ export default function BoboGuide({ configured }: { configured: boolean }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
+  const [disabled, setDisabled] = useState(false);
+  const avatar = avatarUrl && avatarUrl !== failedAvatar ? avatarUrl : null;
   useEffect(() => { if (dialog.current?.open) bottom.current?.scrollIntoView({ block: "nearest" }); }, [messages, busy, error]);
 
   async function send(value: string) {
@@ -25,6 +28,11 @@ export default function BoboGuide({ configured }: { configured: boolean }) {
     try {
       const result = await fetch("/api/bobo", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history.slice(-9) }) });
+      if (result.status === 403) {
+        dialog.current?.close();
+        setDisabled(true);
+        return;
+      }
       const data = await result.json();
       if (!result.ok) { setError(data.message); return; }
       setMessages([...history, { role: "assistant", content: data.reply }]);
@@ -33,11 +41,21 @@ export default function BoboGuide({ configured }: { configured: boolean }) {
     finally { pending.current = false; setBusy(false); }
   }
 
+  if (disabled) return null;
   return <>
-    <button type="button" aria-haspopup="dialog" className="bar-quiet shrink-0" onClick={() => dialog.current?.showModal()}><span className="mr-1 text-vermilion" aria-hidden="true">✦</span>和波波聊聊</button>
+    <button type="button" aria-haspopup="dialog" aria-label="和波波聊聊" title="和波波聊聊"
+      className="bar-quiet inline-flex shrink-0 items-center justify-center gap-1.5 max-[540px]:size-10"
+      onClick={() => dialog.current?.showModal()}>
+      {avatar
+        ? <img src={avatar} alt="" className="size-6 rounded-full object-cover" onError={() => setFailedAvatar(avatar)} />
+        : <span className="text-base text-vermilion" aria-hidden="true">✦</span>}
+      <span className="hidden min-[540px]:inline">和波波聊聊</span>
+    </button>
     <dialog ref={dialog} className="bobo-guide" aria-labelledby="bobo-guide-title">
       <header className="flex items-center gap-3 border-b border-hair p-4">
-        <span className="bobo-guide-avatar" data-thinking={busy} aria-hidden="true"><i /><i /></span>
+        <span className="bobo-guide-avatar shrink-0 overflow-hidden" data-thinking={busy} aria-hidden="true">
+          {avatar ? <img src={avatar} alt="" className="size-full object-cover" onError={() => setFailedAvatar(avatar)} /> : <><i /><i /></>}
+        </span>
         <div className="mr-auto"><h2 id="bobo-guide-title" className="font-serif text-xl">波波</h2><p className="text-xs text-bone-dim">AI 数字馆员</p></div>
         <button type="button" aria-label="关闭波波对话" className="min-h-10 min-w-10 border border-hair" onClick={() => dialog.current?.close()}>×</button>
       </header>

@@ -86,7 +86,8 @@ export function DesktopIndex({ groups, ordered, loaded, currentId, choose, statu
     const place = () => {
       const { top, right, height } = preview.anchor.getBoundingClientRect();
       popover.style.left = `${Math.min(right + 8, window.innerWidth - popover.offsetWidth - 8)}px`;
-      popover.style.top = `${Math.max(48, Math.min(top + (height - popover.offsetHeight) / 2, window.innerHeight - popover.offsetHeight - 8))}px`;
+      const minTop = rail.current?.getBoundingClientRect().top ?? 0;
+      popover.style.top = `${Math.max(minTop, Math.min(top + (height - popover.offsetHeight) / 2, window.innerHeight - popover.offsetHeight - 8))}px`;
     };
     const list = rail.current;
     const resize = new ResizeObserver(place);

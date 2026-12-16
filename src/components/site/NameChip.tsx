@@ -7,15 +7,13 @@ import { requestRenameAction, type ActionState } from "@/lib/social-actions";
 
 export type NameChipProps = { name: string; pendingName: string | null };
 
-const QUIET = "font-mono-label text-[10px] tracking-[0.06em]";
+const QUIET = "text-sm tracking-[0.04em]";
 const LINK = "border-b border-hair pb-px text-bone-dim hover:border-bone-dim hover:text-bone";
 const INPUT =
-  "h-4 w-[86px] min-w-0 border-b border-hair bg-transparent px-0 py-0 font-mono-label text-[10px] text-bone focus:border-bone-dim focus:outline-none";
+  "h-10 min-w-0 flex-1 border-b border-hair bg-transparent text-sm text-bone focus:border-bone-dim";
 
 /**
- * Who you are, in the rail. A pending rename replaces the submit control rather than
- * inviting a second request, and the form expands inline because a popover would be
- * clipped by the rail's own horizontal overflow.
+ * Show a pending rename in place of the submit control until it is reviewed.
  */
 export function NameChip({ name, pendingName }: NameChipProps) {
   const router = useRouter();
@@ -30,7 +28,7 @@ export function NameChip({ name, pendingName }: NameChipProps) {
 
   if (pendingName) {
     return (
-      <span className="flex shrink-0 items-baseline gap-2">
+      <span className="flex flex-col items-start gap-3">
         <span className={QUIET + " text-bone-dim"} title="点赞、评论和标签都记在这个名字下">
           {name}
         </span>
@@ -46,7 +44,7 @@ export function NameChip({ name, pendingName }: NameChipProps) {
 
   if (!editing) {
     return (
-      <span className="flex shrink-0 items-baseline gap-2">
+      <span className="flex flex-col items-start gap-3">
         <span className={QUIET + " text-bone-dim"} title="点赞、评论和标签都记在这个名字下">
           {name}
         </span>
